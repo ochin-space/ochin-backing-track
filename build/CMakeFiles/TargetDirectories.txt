@@ -1,3 +1,0 @@
-/home/flavio/ochin-backing-track/build/CMakeFiles/ochin_backing_track.dir
-/home/flavio/ochin-backing-track/build/CMakeFiles/edit_cache.dir
-/home/flavio/ochin-backing-track/build/CMakeFiles/rebuild_cache.dir
