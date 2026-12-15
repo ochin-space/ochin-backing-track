@@ -1,0 +1,128 @@
+#include <lv2/core/lv2.h>
+#include <cmath>
+#include <algorithm>
+#include <cstdint>
+
+#define PLUGIN_URI "urn:ochin:backing-track"
+
+enum PortIndex {
+    INPUT_L = 0,
+    INPUT_R,
+    OUTPUT_L,
+    OUTPUT_R,
+    DRY_GAIN,
+    TEST_ENABLE,
+    TEST_FREQ,
+    TEST_GAIN
+};
+
+struct Plugin {
+    const float* input_l = nullptr;
+    const float* input_r = nullptr;
+
+    float* output_l = nullptr;
+    float* output_r = nullptr;
+
+    const float* dry_gain = nullptr;
+    const float* test_enable = nullptr;
+    const float* test_freq = nullptr;
+    const float* test_gain = nullptr;
+
+    double sample_rate = 48000.0;
+    double phase = 0.0;
+};
+
+static LV2_Handle instantiate(
+    const LV2_Descriptor*,
+    double rate,
+    const char*,
+    const LV2_Feature* const*)
+{
+    auto* p = new Plugin();
+    p->sample_rate = rate;
+    return p;
+}
+
+static void connect_port(
+    LV2_Handle instance,
+    uint32_t port,
+    void* data)
+{
+    auto* p = static_cast<Plugin*>(instance);
+
+    switch (port) {
+    case INPUT_L:     p->input_l = static_cast<const float*>(data); break;
+    case INPUT_R:     p->input_r = static_cast<const float*>(data); break;
+    case OUTPUT_L:    p->output_l = static_cast<float*>(data); break;
+    case OUTPUT_R:    p->output_r = static_cast<float*>(data); break;
+    case DRY_GAIN:    p->dry_gain = static_cast<const float*>(data); break;
+    case TEST_ENABLE: p->test_enable = static_cast<const float*>(data); break;
+    case TEST_FREQ:   p->test_freq = static_cast<const float*>(data); break;
+    case TEST_GAIN:   p->test_gain = static_cast<const float*>(data); break;
+    }
+}
+
+static void run(LV2_Handle instance, uint32_t n_samples)
+{
+    auto* p = static_cast<Plugin*>(instance);
+
+    if (!p->output_l || !p->output_r)
+        return;
+
+    const float dry = p->dry_gain
+        ? std::clamp(*p->dry_gain, 0.0f, 1.0f) : 1.0f;
+
+    const bool enabled = p->test_enable &&
+                         *p->test_enable >= 0.5f;
+
+    const float freq = p->test_freq
+        ? std::clamp(*p->test_freq, 100.0f, 1000.0f) : 440.0f;
+
+    const float level = p->test_gain
+        ? std::clamp(*p->test_gain, 0.0f, 0.5f) : 0.05f;
+
+    const double phase_inc = freq / p->sample_rate;
+
+    for (uint32_t i = 0; i < n_samples; ++i) {
+        float l = p->input_l ? p->input_l[i] : 0.0f;
+        float r = p->input_r ? p->input_r[i] : 0.0f;
+
+        float tone = 0.0f;
+
+        if (enabled) {
+            tone = static_cast<float>(
+                std::sin(2.0 * M_PI * p->phase)
+            ) * level;
+        }
+
+        p->phase += phase_inc;
+
+        if (p->phase >= 1.0)
+            p->phase -= 1.0;
+
+        p->output_l[i] = l * dry + tone;
+        p->output_r[i] = r * dry + tone;
+    }
+}
+
+static void cleanup(LV2_Handle instance)
+{
+    delete static_cast<Plugin*>(instance);
+}
+
+static const LV2_Descriptor descriptor = {
+    PLUGIN_URI,
+    instantiate,
+    connect_port,
+    nullptr,
+    run,
+    nullptr,
+    cleanup,
+    nullptr
+};
+
+LV2_SYMBOL_EXPORT
+const LV2_Descriptor* lv2_descriptor(uint32_t index)
+{
+    return index == 0 ? &descriptor : nullptr;
+}
