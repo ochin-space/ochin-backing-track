@@ -151,8 +151,7 @@ library, SFZ player or Python package is required.
 
 ### Get the source
 
-If you already have this checkout, open its root directory. For a fresh
-checkout once the branch has been published, use
+To get the source and all required samples, clone the development branch.
 
 ```sh
 git clone --branch feature/drum-patterns https://github.com/ochin-space/ochin-backing-track.git
@@ -345,9 +344,10 @@ MusicalClock uses 480 pulses per quarter note (PPQN). Each audio frame
 advances the position by `BPM * 480 / (60 * host_sample_rate)` ticks.
 A 4/4 bar spans 1,920 ticks. At 48 kHz and 100 BPM each tick lasts 60 frames.
 Changing tempo preserves the tick position.
-The meter follows MIDI time signature events, including changes within
-a clip. The enabled custom drum file takes priority, followed by the
-enabled custom bass file. Without a meter map the default is 4/4.
+Factory Meter sets the shared bar length for the built-in patterns.
+When an imported clip is active, its MIDI time signature events take
+precedence, including changes within a clip. The enabled custom drum file takes priority, followed by the
+enabled custom bass file. If neither active MIDI file supplies a meter, the plugin uses 4/4.
 BPM always counts quarter notes. A 3/8 bar lasts 720 ticks (0.9 seconds
 at 100 BPM), while 6/8 lasts 1,440 ticks. MIDI tempo events are ignored.
 
@@ -357,8 +357,8 @@ the shorter phrase may have a trailing rest. Factory patterns are 4/4
 phrases that restart each bar, so a shorter meter omits later attacks and
 a longer meter repeats the beginning. For idiomatic accents in other
 meters, use matching custom parts.
-Both LoopTrack cursors advance even
-when one part is muted. Enabling it never replays earlier attacks.
+
+Both LoopTrack cursors advance even when one part is muted. Enabling it never replays earlier attacks.
 Stopping both instruments resets the clock. Host playback
 position, MIDI tempo changes and external MIDI clock do not drive this clock.
 
@@ -516,6 +516,7 @@ distinguish success from failure. The following checks cover common issues.
 | LV2 headers missing | Install lv2-dev, then configure CMake again. |
 | Build compiler killed | Retry with -j1 and check free memory and disk space. |
 | Plugin absent | Verify the service is running, the bundle is in the host search path and its files are readable by the service account. |
+| Upload failed with “Unable to read body input stream” | Some PiPedal builds read small uploads before closing the temporary file. Try the ZIP helper above. The host fix is in PiPedal WebServer.cpp and is separate from this LV2 plugin. |
 | Bass Enable missing | Check for stale plugin.ttl, a second copy of the URI or a cached host scan. The new bundle has 26 ports including the two Atom ports. |
 | Instance fails to open | Inspect service logs. Confirm all 249 WAVs and 24 factory loops are present and readable. |
 | Bass stays on Rock | Set Bass Style separately and choose a factory pattern. |
