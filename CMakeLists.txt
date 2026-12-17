@@ -42,8 +42,7 @@ add_custom_target(bundle_lv2 ALL
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
         "$<TARGET_FILE:ochin_backing_track>" manifest.ttl plugin.ttl
         samples/DRS-Kit-LICENSE.txt "${bundle}"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        patterns/bass/rock/01.mid "${bundle}/patterns/bass/rock"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory patterns "${bundle}/patterns"
     COMMAND ${CMAKE_COMMAND} -E copy_directory "${freepats}/converted" "${bass}"
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${meatbass}/converted/upright_pcm16" "${bass}/upright"
@@ -63,6 +62,11 @@ install(DIRECTORY "${bundle}" DESTINATION lib/lv2)
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(test_midi tests/test_midi.cpp)
+    target_include_directories(test_midi PRIVATE "${LV2_INCLUDE_DIR}")
+    target_link_libraries(test_midi PRIVATE ${CMAKE_DL_LIBS})
+    add_dependencies(test_midi bundle_lv2)
+    add_test(NAME midi COMMAND test_midi "${bundle}/")
     add_executable(test_bundle tests/test_bundle.cpp)
     target_include_directories(test_bundle PRIVATE "${LV2_INCLUDE_DIR}")
     target_link_libraries(test_bundle PRIVATE ${CMAKE_DL_LIBS})

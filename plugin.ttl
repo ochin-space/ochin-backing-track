@@ -1,3 +1,13 @@
+@prefix pg: <http://lv2plug.in/ns/ext/port-groups#> .
+@prefix param: <http://lv2plug.in/ns/ext/parameters#> .
+@prefix pp: <http://lv2plug.in/ns/ext/port-props#> .
+@prefix patch: <http://lv2plug.in/ns/ext/patch#> .
+@prefix atom: <http://lv2plug.in/ns/ext/atom#> .
+@prefix urid: <http://lv2plug.in/ns/ext/urid#> .
+@prefix work: <http://lv2plug.in/ns/ext/worker#> .
+@prefix state: <http://lv2plug.in/ns/ext/state#> .
+@prefix pi: <http://github.com/rerdavies/pipedal/ui#> .
+@prefix obt: <urn:ochin:backing-track#> .
 @prefix lv2:  <http://lv2plug.in/ns/lv2core#> .
 @prefix doap: <http://usefulinc.com/ns/doap#> .
 @prefix units: <http://lv2plug.in/ns/extensions/units#> .
@@ -9,7 +19,11 @@
     doap:name "Ochin Backing Track" ;
     doap:license <https://opensource.org/license/isc-license-txt/> ;
     lv2:project <urn:ochin:project> ;
-    lv2:optionalFeature lv2:hardRTCapable ;
+    lv2:optionalFeature lv2:hardRTCapable, urid:map, work:schedule, state:mapPath, state:freePath ;
+    lv2:extensionData work:interface, state:interface ;
+    patch:readable obt:drumFile, obt:bassFile ;
+    patch:writable obt:drumFile, obt:bassFile ;
+    pi:ui obt:ui ;
 
     lv2:port
     [
@@ -39,6 +53,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 4 ;
+        pg:group obt:transport ;
         lv2:symbol "dry_gain" ;
         lv2:name "Instrument Volume" ;
         lv2:default 1.0 ;
@@ -48,6 +63,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 5 ;
+        lv2:portProperty pp:notOnGUI ;
         lv2:symbol "test_enable" ;
         lv2:name "Test Tone" ;
         lv2:portProperty lv2:toggled ;
@@ -58,6 +74,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 6 ;
+        lv2:portProperty pp:notOnGUI ;
         lv2:symbol "test_freq" ;
         lv2:name "Test Frequency" ;
         lv2:default 440 ;
@@ -68,6 +85,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 7 ;
+        lv2:portProperty pp:notOnGUI ;
         lv2:symbol "test_gain" ;
         lv2:name "Test Volume" ;
         lv2:default 0.05 ;
@@ -77,6 +95,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 8 ;
+        pg:group obt:drums ;
         lv2:symbol "drum_enable" ;
         lv2:name "Drum Enable" ;
         lv2:portProperty lv2:toggled ;
@@ -87,6 +106,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 9 ;
+        pg:group obt:drums ;
         lv2:symbol "drum_bpm" ;
         lv2:name "Tempo (BPM)" ;
         lv2:portProperty lv2:integer ;
@@ -97,6 +117,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 10 ;
+        pg:group obt:drums ;
         lv2:symbol "drum_volume" ;
         lv2:name "Drum Volume" ;
         lv2:default 0.5 ;
@@ -106,6 +127,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 11 ;
+        pg:group obt:drums ;
         lv2:symbol "drum_style" ;
         lv2:name "Drum Style" ;
         lv2:portProperty lv2:integer, lv2:enumeration ;
@@ -122,6 +144,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 12 ;
+        pg:group obt:mixer ;
         lv2:symbol "kick_volume" ;
         lv2:name "Kick Volume" ;
         lv2:default 1.0 ;
@@ -131,6 +154,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 13 ;
+        pg:group obt:mixer ;
         lv2:symbol "snare_volume" ;
         lv2:name "Snare Volume" ;
         lv2:default 1.0 ;
@@ -140,6 +164,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 14 ;
+        pg:group obt:mixer ;
         lv2:symbol "hihat_volume" ;
         lv2:name "Hi-Hat Volume" ;
         lv2:default 1.0 ;
@@ -149,6 +174,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 15 ;
+        pg:group obt:mixer ;
         lv2:symbol "ride_volume" ;
         lv2:name "Ride Volume" ;
         lv2:default 1.0 ;
@@ -158,6 +184,7 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 16 ;
+        pg:group obt:bass ;
         lv2:symbol "bass_enable" ;
         lv2:name "Bass Enable" ;
         lv2:portProperty lv2:toggled ;
@@ -168,9 +195,141 @@
     [
         a lv2:InputPort, lv2:ControlPort ;
         lv2:index 17 ;
+        pg:group obt:bass ;
         lv2:symbol "bass_volume" ;
         lv2:name "Bass Volume" ;
         lv2:default 0.35 ;
         lv2:minimum 0.0 ;
         lv2:maximum 1.0 ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 18 ;
+        lv2:symbol "drum_pattern" ;
+        lv2:name "Drum Pattern" ;
+        pg:group obt:drumLoop ;
+        lv2:portProperty lv2:integer, lv2:enumeration ;
+        lv2:minimum 0 ; lv2:maximum 2 ; lv2:default 0 ;
+        lv2:scalePoint [ rdfs:label "Original" ; rdf:value 0 ] ;
+        lv2:scalePoint [ rdfs:label "Variation" ; rdf:value 1 ] ;
+        lv2:scalePoint [ rdfs:label "MIDI File" ; rdf:value 2 ] ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 19 ;
+        lv2:symbol "bass_style" ;
+        lv2:name "Bass Style" ;
+        pg:group obt:bassLoop ;
+        lv2:portProperty lv2:integer, lv2:enumeration ;
+        lv2:minimum 0 ; lv2:maximum 5 ; lv2:default 0 ;
+        lv2:scalePoint [ rdfs:label "Rock" ; rdf:value 0 ] ;
+        lv2:scalePoint [ rdfs:label "Pop" ; rdf:value 1 ] ;
+        lv2:scalePoint [ rdfs:label "Blues" ; rdf:value 2 ] ;
+        lv2:scalePoint [ rdfs:label "Half-time" ; rdf:value 3 ] ;
+        lv2:scalePoint [ rdfs:label "Jazz" ; rdf:value 4 ] ;
+        lv2:scalePoint [ rdfs:label "Bossa Nova" ; rdf:value 5 ] ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 20 ;
+        lv2:symbol "bass_pattern" ;
+        lv2:name "Bass Pattern" ;
+        pg:group obt:bassLoop ;
+        lv2:portProperty lv2:integer, lv2:enumeration ;
+        lv2:minimum 0 ; lv2:maximum 2 ; lv2:default 0 ;
+        lv2:scalePoint [ rdfs:label "Original" ; rdf:value 0 ] ;
+        lv2:scalePoint [ rdfs:label "Variation" ; rdf:value 1 ] ;
+        lv2:scalePoint [ rdfs:label "MIDI File" ; rdf:value 2 ] ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 21 ;
+        lv2:symbol "bass_instrument" ;
+        lv2:name "Bass Instrument" ;
+        pg:group obt:bassLoop ;
+        lv2:portProperty lv2:integer, lv2:enumeration ;
+        lv2:minimum 0 ; lv2:maximum 2 ; lv2:default 0 ;
+        lv2:scalePoint [ rdfs:label "Fingerstyle" ; rdf:value 0 ] ;
+        lv2:scalePoint [ rdfs:label "Pick" ; rdf:value 1 ] ;
+        lv2:scalePoint [ rdfs:label "Upright" ; rdf:value 2 ] ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 22 ;
+        lv2:symbol "bass_key" ;
+        lv2:name "Bass Key" ;
+        pg:group obt:bassLoop ;
+        lv2:portProperty lv2:integer, lv2:enumeration ;
+        lv2:minimum 0 ; lv2:maximum 11 ; lv2:default 4 ;
+        lv2:scalePoint [ rdfs:label "C" ; rdf:value 0 ] ;
+        lv2:scalePoint [ rdfs:label "C#" ; rdf:value 1 ] ;
+        lv2:scalePoint [ rdfs:label "D" ; rdf:value 2 ] ;
+        lv2:scalePoint [ rdfs:label "D#" ; rdf:value 3 ] ;
+        lv2:scalePoint [ rdfs:label "E" ; rdf:value 4 ] ;
+        lv2:scalePoint [ rdfs:label "F" ; rdf:value 5 ] ;
+        lv2:scalePoint [ rdfs:label "F#" ; rdf:value 6 ] ;
+        lv2:scalePoint [ rdfs:label "G" ; rdf:value 7 ] ;
+        lv2:scalePoint [ rdfs:label "G#" ; rdf:value 8 ] ;
+        lv2:scalePoint [ rdfs:label "A" ; rdf:value 9 ] ;
+        lv2:scalePoint [ rdfs:label "A#" ; rdf:value 10 ] ;
+        lv2:scalePoint [ rdfs:label "B" ; rdf:value 11 ] ;
+    ],
+    [
+        a lv2:InputPort, atom:AtomPort ;
+        lv2:index 23 ; lv2:symbol "controlInput" ; lv2:name "Control Input" ;
+        lv2:designation lv2:control ;
+        atom:bufferType atom:Sequence ;
+        atom:supports patch:Message
+    ],
+    [
+        a lv2:OutputPort, atom:AtomPort ;
+        lv2:index 24 ; lv2:symbol "controlOutput" ; lv2:name "Control Output" ;
+        lv2:designation lv2:control ;
+        atom:bufferType atom:Sequence ;
+        atom:supports patch:Message
     ] .
+
+obt:transport a param:ControlGroup, pg:InputGroup ;
+    lv2:name "Instrument" ; lv2:symbol "transport" .
+
+obt:drums a param:ControlGroup, pg:InputGroup ;
+    lv2:name "Drums and Tempo" ; lv2:symbol "drums" .
+
+obt:mixer a param:ControlGroup, pg:InputGroup ;
+    lv2:name "Drum Mixer" ; lv2:symbol "mixer" .
+
+obt:bass a param:ControlGroup, pg:InputGroup ;
+    lv2:name "Bass" ; lv2:symbol "bass" .
+
+obt:drumFile a lv2:Parameter ; rdfs:label "Drum MIDI" ; rdfs:range atom:Path .
+
+obt:bassFile a lv2:Parameter ; rdfs:label "Bass MIDI" ; rdfs:range atom:Path .
+
+obt:ui a pi:ui ;
+    pi:fileProperties [
+        a pi:fileProperty ;
+        rdfs:label "Drum MIDI" ;
+        lv2:index 18 ;
+        pg:group obt:drumLoop ;
+        pi:directory "OchinDrumLoops" ;
+        pi:patchProperty obt:drumFile ;
+        pi:fileTypes
+            [ a pi:fileType ; rdfs:label "MIDI" ; pi:fileExtension ".mid" ],
+            [ a pi:fileType ; rdfs:label "MIDI" ; pi:fileExtension ".midi" ]
+    ], [
+        a pi:fileProperty ;
+        rdfs:label "Bass MIDI" ;
+        lv2:index 20 ;
+        pg:group obt:bassLoop ;
+        pi:directory "OchinBassLoops" ;
+        pi:patchProperty obt:bassFile ;
+        pi:fileTypes
+            [ a pi:fileType ; rdfs:label "MIDI" ; pi:fileExtension ".mid" ],
+            [ a pi:fileType ; rdfs:label "MIDI" ; pi:fileExtension ".midi" ]
+    ] .
+
+obt:drumLoop a param:ControlGroup, pg:InputGroup ;
+    lv2:name "Drum Loop" ; lv2:symbol "drumLoop" .
+
+obt:bassLoop a param:ControlGroup, pg:InputGroup ;
+    lv2:name "Bass Loop" ; lv2:symbol "bassLoop" .

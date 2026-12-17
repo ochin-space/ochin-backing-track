@@ -9,10 +9,7 @@
 #include "audio/embedded_samples.hpp"
 #include "audio/bass_engine.hpp"
 #include "sequencer/musical_clock.hpp"
-#include "sequencer/bass_event_sequencer.hpp"
-#include "sequencer/bass_event_builder.hpp"
-#include "sequencer/midi_file_loader.hpp"
-#include <vector>
+#include "midi_files.hpp"
 #include "audio/bass_sample_bank.hpp"
 #include "audio/bass_freepats_loader.hpp"
 #include "audio/bass_meatbass_loader.hpp"
@@ -37,16 +34,9 @@ enum PortIndex {
     HIHAT_VOLUME,
     RIDE_VOLUME,
     BASS_ENABLE,
-    BASS_VOLUME
-};
-
-enum DrumStyle {
-    ROCK = 0,
-    POP,
-    BLUES,
-    HALF_TIME,
-    JAZZ,
-    BOSSA_NOVA
+    BASS_VOLUME,
+    DRUM_PATTERN, BASS_STYLE, BASS_PATTERN, BASS_INSTRUMENT, BASS_KEY,
+    CONTROL_IN, CONTROL_OUT
 };
 
 struct Plugin {
@@ -57,10 +47,6 @@ struct Plugin {
     float* output_r = nullptr;
 
     const float* dry_gain = nullptr;
-    const float* test_enable = nullptr;
-    const float* test_freq = nullptr;
-    const float* test_gain = nullptr;
-
     const float* drum_enable = nullptr;
     const float* drum_bpm = nullptr;
     const float* drum_volume = nullptr;
@@ -74,12 +60,34 @@ struct Plugin {
     const float* bass_volume = nullptr;
 
     double sample_rate = 48000.0;
-    double phase = 0.0;
-
+    const float *drumPattern{}, *bassStyle{}, *bassPattern{}, *instrument{}, *key{};
+    MidiFiles files;
     Audio::BassSampleBank bass_bank;
     Audio::BassEngine bass_engine;
-    std::vector<Sequencer::BassEvent> bass_events;
-    Sequencer::BassEventSequencer bass_sequencer;
+    Audio::BassSelection samples[3][66][4][4]{};
+    unsigned take[66][4]{};
+    int sound = 0, transpose = 0;
+
+    void prepareBass()
+    {
+        for (int inst = 0; inst < 3; ++inst)
+            for (int note = 12; note <= 65; ++note)
+                for (int layer = 0; layer < 4; ++layer)
+                    for (auto& sample : samples[inst][note][layer])
+                        sample = bass_bank.selectWithRoot(
+                            static_cast<Audio::BassInstrument>(inst), note, layer * 32 + 1);
+    }
+
+    void playBass(const Sequencer::MidiNote& n, uint64_t end)
+    {
+        constexpr int low[] = {26, 26, 12}, high[] = {45, 46, 65};
+        int pitch = n.note + transpose;
+        while (pitch < low[sound]) pitch += 12;
+        while (pitch > high[sound]) pitch -= 12;
+        const int layer = (n.velocity - 1) / 32;
+        const auto& sample = samples[sound][pitch][layer][take[pitch][layer]++ % 4];
+        bass_engine.trigger(sample.sample, pitch, sample.rootNote, n.velocity, 1, end);
+    }
 
     Audio::Sample kick;
     Audio::Sample snare;
@@ -106,41 +114,28 @@ struct Plugin {
 
     bool drums_were_enabled = false;
     bool bass_was_enabled = false;
-    int previous_style = -1;
     Sequencer::MusicalClock musical_clock;
-    uint64_t next_drum_tick = 0;
-    unsigned int step = 0;
+    uint64_t nextBar = 0;
+
+    void playDrum(const Sequencer::MidiNote& n)
+    {
+        const float gain = n.velocity / 127.0f;
+        switch (n.note) {
+        case 35: case 36: kick_voice.trigger(&kick, gain); break;
+        case 38: case 40: snare_voice.trigger(&snare, gain); break;
+        case 42: case 44: hihat_voice.trigger(&hihat, gain); break;
+        case 37: rimclick_voices[rimclick_voice_index++ % RIMCLICK_VOICES].trigger(&rimclick, gain); break;
+        case 46: open_hihat_voices[open_hihat_voice_index++ % OPEN_HIHAT_VOICES].trigger(&open_hihat, gain); break;
+        case 51: case 53: case 59: ride_voices[ride_voice_index++ % RIDE_VOICES].trigger(&ride, gain); break;
+        }
+    }
 };
-
-static void trigger_ride(Plugin* p)
-{
-    auto& voice = p->ride_voices[p->ride_voice_index];
-    voice.trigger(&p->ride);
-    p->ride_voice_index =
-        (p->ride_voice_index + 1) % Plugin::RIDE_VOICES;
-}
-
-static void trigger_open_hihat(Plugin* p)
-{
-    auto& voice = p->open_hihat_voices[p->open_hihat_voice_index];
-    voice.trigger(&p->open_hihat);
-    p->open_hihat_voice_index =
-        (p->open_hihat_voice_index + 1) % Plugin::OPEN_HIHAT_VOICES;
-}
-
-static void trigger_rimclick(Plugin* p)
-{
-    auto& voice = p->rimclick_voices[p->rimclick_voice_index];
-    voice.trigger(&p->rimclick);
-    p->rimclick_voice_index =
-        (p->rimclick_voice_index + 1) % Plugin::RIMCLICK_VOICES;
-}
 
 static LV2_Handle instantiate(
     const LV2_Descriptor*,
     double rate,
     const char* bundle_path,
-    const LV2_Feature* const*)
+    const LV2_Feature* const* features)
 {
     auto* p = new Plugin();
 
@@ -204,31 +199,11 @@ static LV2_Handle instantiate(
         return nullptr;
     }
 
-    const std::string midi_path =
-        std::string(bundle_path ? bundle_path : "") +
-        "/patterns/bass/rock/01.mid";
-
-    Sequencer::MidiPattern midi;
-    Sequencer::BassPattern pattern;
-
-    if (!Sequencer::MidiFileLoader::load(midi_path, midi) ||
-        midi.ticksPerQuarter != 480 ||
-        !pattern.load(midi) ||
-        !Sequencer::BassEventBuilder::build(
-            pattern,
-            p->bass_bank,
-            Audio::BassInstrument::Fingerstyle,
-            0,
-            p->bass_events
-        ) ||
-        p->bass_events.size() != midi.notes.size() ||
-        !p->bass_sequencer.configure(
-            p->bass_events.data(),
-            p->bass_events.size(),
-            pattern.durationTicks
-        )) {
-        std::fprintf(stderr,
-            "Ochin Backing Track: bass pattern loading failed\n");
+    p->prepareBass();
+    p->files.init(features);
+    const auto dir = std::string(bundle_path ? bundle_path : "") + "/patterns/";
+    if (!p->files.parts[0].track.loadBank(dir + "drums/", true) ||
+        !p->files.parts[1].track.loadBank(dir + "bass/", false)) {
         delete p;
         return nullptr;
     }
@@ -251,9 +226,13 @@ static void connect_port(
     case OUTPUT_L:    p->output_l = static_cast<float*>(data); break;
     case OUTPUT_R:    p->output_r = static_cast<float*>(data); break;
     case DRY_GAIN:    p->dry_gain = static_cast<const float*>(data); break;
-    case TEST_ENABLE: p->test_enable = static_cast<const float*>(data); break;
-    case TEST_FREQ:   p->test_freq = static_cast<const float*>(data); break;
-    case TEST_GAIN:   p->test_gain = static_cast<const float*>(data); break;
+    case DRUM_PATTERN: p->drumPattern = static_cast<const float*>(data); break;
+    case BASS_STYLE: p->bassStyle = static_cast<const float*>(data); break;
+    case BASS_PATTERN: p->bassPattern = static_cast<const float*>(data); break;
+    case BASS_INSTRUMENT: p->instrument = static_cast<const float*>(data); break;
+    case BASS_KEY: p->key = static_cast<const float*>(data); break;
+    case CONTROL_IN: p->files.input = static_cast<const LV2_Atom_Sequence*>(data); break;
+    case CONTROL_OUT: p->files.output = static_cast<LV2_Atom_Sequence*>(data); break;
     case DRUM_ENABLE: p->drum_enable = static_cast<const float*>(data); break;
     case DRUM_BPM:    p->drum_bpm = static_cast<const float*>(data); break;
     case DRUM_VOLUME: p->drum_volume = static_cast<const float*>(data); break;
@@ -275,16 +254,7 @@ static void run(LV2_Handle instance, uint32_t n_samples)
     const float dry = p->dry_gain
         ? std::clamp(*p->dry_gain, 0.0f, 1.0f) : 1.0f;
 
-    const bool test_enabled = p->test_enable &&
-                              *p->test_enable >= 0.5f;
-
-    const float freq = p->test_freq
-        ? std::clamp(*p->test_freq, 100.0f, 1000.0f) : 440.0f;
-
-    const float test_level = p->test_gain
-        ? std::clamp(*p->test_gain, 0.0f, 0.5f) : 0.05f;
-
-    const double phase_inc = freq / p->sample_rate;
+    p->files.run();
 
     const bool drums_enabled = p->drum_enable &&
                                *p->drum_enable >= 0.5f;
@@ -303,49 +273,29 @@ static void run(LV2_Handle instance, uint32_t n_samples)
     const float drum_level = p->drum_volume
         ? std::clamp(*p->drum_volume, 0.0f, 1.0f) : 0.5f;
 
-    const int style = p->drum_style
-        ? std::clamp(static_cast<int>(std::round(*p->drum_style)),
-                     0, 5)
-        : ROCK;
-
-    const bool shuffle = style == BLUES || style == JAZZ;
-    const unsigned int steps_per_bar = shuffle ? 12 : 8;
-
-    const uint64_t ticks_per_step = shuffle ? 160 : 240;
+    auto choice = [](const float* port, int maximum, int fallback = 0) {
+        return port && std::isfinite(*port)
+            ? int(std::round(std::clamp(*port, 0.f, float(maximum)))) : fallback;
+    };
+    auto select = [&](const float* style, const float* pattern) {
+        const int number = choice(pattern, 2);
+        return number == 2 ? 12 : choice(style, 5) * 2 + number;
+    };
+    auto& kit = p->files.parts[0].track;
+    auto& line = p->files.parts[1].track;
+    kit.requested = select(p->drum_style, p->drumPattern);
+    line.requested = select(p->bassStyle, p->bassPattern);
+    const int sound = choice(p->instrument, 2);
+    const int transpose = choice(p->key, 11, 4) - 4;
 
     p->musical_clock.configure(p->sample_rate, bpm, 480);
 
     if (!transport_running ||
         (!p->drums_were_enabled && !p->bass_was_enabled)) {
         p->musical_clock.reset();
+        p->nextBar = 0;
     }
-
-    if (drums_enabled &&
-        (!p->drums_were_enabled || p->previous_style != style)) {
-
-        const uint64_t step_index = static_cast<uint64_t>(
-            std::ceil(std::max(
-                0.0, p->musical_clock.preciseTick() - 1e-6
-            ) / ticks_per_step)
-        );
-
-        p->next_drum_tick = step_index * ticks_per_step;
-        p->step = step_index % steps_per_bar;
-    }
-
-    if (!bass_enabled) {
-        p->bass_engine.stopAll();
-        p->bass_sequencer.reset();
-    }
-    else if (!p->bass_was_enabled) {
-        p->bass_sequencer.seek(
-            static_cast<uint64_t>(std::ceil(std::max(
-                0.0, p->musical_clock.preciseTick() - 1e-6
-            )))
-        );
-    }
-
-    p->previous_style = style;
+    if (!bass_enabled) p->bass_engine.stopAll();
 
     if (!drums_enabled) {
         p->kick_voice.sample = nullptr;
@@ -361,8 +311,6 @@ static void run(LV2_Handle instance, uint32_t n_samples)
         for (auto& voice : p->rimclick_voices)
             voice.sample = nullptr;
 
-        p->step = 0;
-        p->next_drum_tick = 0;
     }
 
     p->drums_were_enabled = drums_enabled;
@@ -385,109 +333,26 @@ static void run(LV2_Handle instance, uint32_t n_samples)
         float l = p->input_l ? p->input_l[i] : 0.0f;
         float r = p->input_r ? p->input_r[i] : 0.0f;
 
-        float tone = 0.0f;
-
-        if (test_enabled) {
-            tone = static_cast<float>(
-                std::sin(2.0 * M_PI * p->phase)
-            ) * test_level;
-        }
-
-        p->phase += phase_inc;
-
-        if (p->phase >= 1.0)
-            p->phase -= 1.0;
-
         float drums = 0.0f;
         float bass = 0.0f;
-
-        if (drums_enabled) {
-            if (p->musical_clock.reached(p->next_drum_tick)) {
-
-                if (style == ROCK) {
-                    p->hihat_voice.trigger(&p->hihat);
-
-                    if (p->step == 0 || p->step == 4)
-                        p->kick_voice.trigger(&p->kick);
-
-                    if (p->step == 2 || p->step == 6)
-                        p->snare_voice.trigger(&p->snare);
-                }
-
-                else if (style == POP) {
-                    if (p->step == 0 || p->step == 4)
-                        p->kick_voice.trigger(&p->kick);
-
-                    if (p->step == 2 || p->step == 6) {
-                        p->snare_voice.trigger(&p->snare);
-                        p->hihat_voice.trigger(&p->hihat);
-                    }
-                }
-
-                else if (style == BLUES) {
-                    // Shuffle in triplets.
-                    if (p->step == 0 || p->step == 6)
-                        p->kick_voice.trigger(&p->kick);
-
-                    if (p->step == 3 || p->step == 9)
-                        p->snare_voice.trigger(&p->snare);
-
-                    if (p->step == 0 || p->step == 2 ||
-                        p->step == 3 || p->step == 5 ||
-                        p->step == 6 || p->step == 8 ||
-                        p->step == 9 || p->step == 11)
-                        p->hihat_voice.trigger(&p->hihat);
-                }
-
-                else if (style == HALF_TIME) {
-                    p->hihat_voice.trigger(&p->hihat);
-
-                    if (p->step == 0)
-                        p->kick_voice.trigger(&p->kick);
-
-                    if (p->step == 4)
-                        p->snare_voice.trigger(&p->snare);
-                }
-
-		else if (style == JAZZ) {
-		    // Swing ride pattern.
-		    if (p->step == 0 || p->step == 3 ||
-		        p->step == 4 || p->step == 6 ||
-		        p->step == 9 || p->step == 10)
-		        trigger_ride(p);
-
-		    if (p->step == 0 || p->step == 6)
-		        p->kick_voice.trigger(&p->kick);
-
-		    if (p->step == 3 || p->step == 9)
-		        p->snare_voice.trigger(&p->snare);
-
-		    // Occasional open hi-hat accents.
-		    if (p->step == 10)
-		        trigger_open_hihat(p);
-		}
-
-		else if (style == BOSSA_NOVA) {
-		    // Bossa Nova with cross-stick.
-		    if (p->step == 0 || p->step == 4)
-		        p->kick_voice.trigger(&p->kick);
-
-		    if (p->step == 2 || p->step == 6)
-		        trigger_rimclick(p);
-
-		    if (p->step == 0 || p->step == 2 ||
-		        p->step == 4 || p->step == 6)
-		        p->hihat_voice.trigger(&p->hihat);
-
-		    // Open hi-hat accent at the end of the bar.
-		    if (p->step == 7)
-		        trigger_open_hihat(p);
-		}
-
-                p->step = (p->step + 1) % steps_per_bar;
-                p->next_drum_tick += ticks_per_step;
+        if (transport_running) {
+            const auto tick = p->musical_clock.elapsedTick();
+            if (tick >= p->nextBar) {
+                kit.boundary(tick);
+                line.boundary(tick);
+                p->sound = sound;
+                p->transpose = transpose;
+                p->nextBar += Sequencer::bar;
             }
-
+            // Advance muted tracks too, so enabling one never replays old attacks.
+            kit.process(tick, [&](const auto& note, uint64_t) {
+                if (drums_enabled) p->playDrum(note);
+            });
+            line.process(tick, [&](const auto& note, uint64_t end) {
+                if (bass_enabled) p->playBass(note, end);
+            });
+        }
+        if (drums_enabled) {
             float drum_sample =
                 p->kick_voice.next(drumIncrement) * kick_level +
                 p->snare_voice.next(drumIncrement) * snare_level +
@@ -506,12 +371,6 @@ static void run(LV2_Handle instance, uint32_t n_samples)
         }
 
         if (bass_enabled) {
-            p->bass_sequencer.process(
-                p->musical_clock.elapsedTick(),
-                p->bass_engine,
-                1.0f
-            );
-
             bass = p->bass_engine.process(
                 p->musical_clock.elapsedTick()
             ) * bass_level;
@@ -520,8 +379,8 @@ static void run(LV2_Handle instance, uint32_t n_samples)
         if (transport_running)
             p->musical_clock.advance();
 
-        p->output_l[i] = l * dry + tone + drums + bass;
-        p->output_r[i] = r * dry + tone + drums + bass;
+        p->output_l[i] = l * dry + drums + bass;
+        p->output_r[i] = r * dry + drums + bass;
     }
 }
 
@@ -530,15 +389,50 @@ static void cleanup(LV2_Handle instance)
     delete static_cast<Plugin*>(instance);
 }
 
+static const void* extension(const char* uri)
+{
+    static const LV2_Worker_Interface worker = {
+        [](LV2_Handle h, LV2_Worker_Respond_Function reply, LV2_Worker_Respond_Handle ctx,
+           uint32_t size, const void* data) {
+            if (size != 1 || *static_cast<const uint8_t*>(data) > 1)
+                return LV2_WORKER_ERR_UNKNOWN;
+            const auto i = *static_cast<const uint8_t*>(data);
+            const uint8_t result[] = {i, static_cast<Plugin*>(h)->files.load(i)};
+            return reply(ctx, sizeof(result), result);
+        },
+        [](LV2_Handle h, uint32_t size, const void* data) {
+            const auto result = static_cast<const uint8_t*>(data);
+            if (size != 2 || result[0] > 1) return LV2_WORKER_ERR_UNKNOWN;
+            auto& files = static_cast<Plugin*>(h)->files;
+            auto& part = files.parts[result[0]];
+            part.busy = false;
+            if (!part.queued) {
+                if (result[1]) {
+                    files.accept(result[0]);
+                    files.dirty = true;
+                }
+                part.notify = true;
+            }
+            return LV2_WORKER_SUCCESS;
+        }, nullptr
+    };
+    static const LV2_State_Interface state = {
+        [](LV2_Handle h, LV2_State_Store_Function store, LV2_State_Handle ctx,
+           uint32_t, const LV2_Feature* const* features) {
+            return static_cast<Plugin*>(h)->files.state(store, nullptr, ctx, features);
+        },
+        [](LV2_Handle h, LV2_State_Retrieve_Function retrieve, LV2_State_Handle ctx,
+           uint32_t, const LV2_Feature* const* features) {
+            return static_cast<Plugin*>(h)->files.state(nullptr, retrieve, ctx, features);
+        }
+    };
+    if (!std::strcmp(uri, LV2_WORKER__interface)) return &worker;
+    if (!std::strcmp(uri, LV2_STATE__interface)) return &state;
+    return nullptr;
+}
+
 static const LV2_Descriptor descriptor = {
-    PLUGIN_URI,
-    instantiate,
-    connect_port,
-    nullptr,
-    run,
-    nullptr,
-    cleanup,
-    nullptr
+    PLUGIN_URI, instantiate, connect_port, nullptr, run, nullptr, cleanup, extension
 };
 
 LV2_SYMBOL_EXPORT

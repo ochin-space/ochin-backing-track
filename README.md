@@ -5,11 +5,11 @@ It mixes the input signal with a sampled drum kit and a looping electric bass
 line. Both instruments follow one internal tempo. You can play either part on
 its own or bring the other part in while the groove is running.
 
-**Current scope.** Six drum styles, one Rock bass pattern, a Fingerstyle bass
-sound and a sine-wave test generator. Changing Drum Style changes the drums
-only. The plugin reads a MIDI file from its bundle. It has no live MIDI port,
-host transport sync, chord recognition or custom graphical editor. The host
-builds the controls from the LV2 metadata.
+Each part has six styles and two factory patterns per style. Mix any drum
+loop with any bass loop, or upload your own MIDI files in PiPedal. Choose
+Fingerstyle, Pick or Upright and transpose the bass independently. The
+plugin has no live MIDI input, chord recognition or host transport sync.
+PiPedal renders the control groups and file pickers from the LV2 metadata.
 
 [First session](#first-session-in-pipedal) · [Build](#build-from-source) ·
 [Install](#installation) · [Controls](#controls) · [Architecture](#architecture) ·
@@ -22,8 +22,8 @@ builds the controls from the LV2 metadata.
 2. Reload the PiPedal interface. Add **Ochin Backing Track** to the pedalboard.
    For an undistorted backing track, place it after your instrument effects.
    Effects placed after this plugin process the entire mix.
-3. Start with a low monitoring level. Leave **Instrument Volume** at 1 and
-   **Test Tone** off. Play a few notes to check the input.
+3. Start with a low monitoring level. Leave **Instrument Volume** at 1.
+   Play a few notes to check the input.
 4. Select **Rock**, set **Tempo (BPM)** to 100 and enable **Drum Enable**.
    Expect a kick on beats 1 and 3 and a snare on beats 2 and 4.
 5. Turn on **Bass Enable**. The bass joins at the next scheduled note.
@@ -33,6 +33,42 @@ builds the controls from the LV2 metadata.
    Enable both together from a saved preset to start at the first beat.
 7. Save the settings in a PiPedal preset. The plugin has no internal preset
    browser. PiPedal stores the exposed control values.
+
+### Change the groove
+
+The panel groups controls under Instrument, Drums and Tempo, Drum Mixer,
+Bass, Drum Loop and Bass Loop. **Tempo (BPM)** sets the speed of both parts.
+Each Style selector applies only to its own instrument. **Original** selects
+01.mid and **Variation** selects 02.mid for that style. Try Blues on both
+parts, then change Bass Instrument to Upright and switch the drum variation.
+
+While playing, changes to styles, patterns, instrument and key take effect
+on the next 4/4 bar. At 100 BPM the wait can be up to 2.4 seconds. The
+unchanged part keeps its position, including in longer loops. Already
+triggered voices can finish. When stopped, changes apply on the next start.
+
+### Use your own MIDI files in PiPedal
+
+1. Open **Drum MIDI** or **Bass MIDI** in the corresponding loop group.
+   Use the file picker to upload or select a .mid or .midi file. Export
+   separate parts from your DAW. See [MIDI requirements](#writing-a-bass-pattern).
+2. Set **Drum Pattern** or **Bass Pattern** to **MIDI File**. The selected
+   file replaces the factory sequence for that part. Style is ignored in
+   this mode. With no file selected, that part is silent.
+3. Enable the part. Keep **Bass Key** at **E** to preserve the file's pitch
+   classes. The plugin does not detect the key. For a file written in C,
+   choosing F raises it by one semitone, resulting in C sharp.
+4. Save the preset after the upload finishes. The plugin stores file paths
+   using LV2 State. Keep the referenced files available on the host. A
+   preset does not embed the MIDI bytes.
+5. Select Original or Variation to return to a factory loop. You can keep
+   a custom file selected for later use.
+
+The file controls use LV2 Atom, Patch, URID and Worker. A host without
+these features can still play factory loops. Loading runs outside the
+audio callback. The next bar after successful preparation activates the
+replacement. An invalid replacement leaves the previous file selected.
+Check the service log for file errors.
 
 ## Build from source
 
@@ -50,7 +86,7 @@ sudo apt update
 sudo apt install build-essential cmake git lv2-dev
 ```
 
-Python 3 is only needed to regenerate drum sample data. The normal build uses
+Python 3 is optional for regenerating drum data and MIDI loops. The normal build uses
 the checked-in header and converted bass files. No sample download, MIDI
 library, SFZ player or Python package is required.
 
@@ -88,7 +124,9 @@ build/ochin_backing_track.lv2/
 ├── plugin.ttl
 ├── ochin_backing_track.so
 ├── DRS-Kit-LICENSE.txt
-├── patterns/bass/rock/01.mid
+├── patterns/
+│   ├── bass/         6 styles × 2 MIDI loops
+│   └── drums/        6 styles × 2 MIDI loops
 └── samples/bass/
     ├── finger/       12 WAV files and documentation
     ├── pick/         13 WAV files and documentation
@@ -161,8 +199,10 @@ directories and rescan. Save any presets that depend on the plugin first.
 
 ## Controls
 
-The four audio ports carry floating-point samples. All remaining ports are
-control inputs. Gain values are linear multipliers. A gain of 0.5 reduces
+Ports 0–3 carry audio. Ports 4–22 are control inputs. The retired test
+oscillator slots 5–7 are hidden and ignored to preserve old port indices.
+Ports 23–24 carry LV2 Atom messages for file selection and notifications.
+Gain values are linear multipliers. A gain of 0.5 reduces
 signal amplitude by roughly 6 dB. Toggles switch on at 0.5.
 
 | Index | Symbol | Host label | Range | Default |
@@ -172,9 +212,7 @@ signal amplitude by roughly 6 dB. Toggles switch on at 0.5.
 | 2 | out_l | Output L | Audio | — |
 | 3 | out_r | Output R | Audio | — |
 | 4 | dry_gain | Instrument Volume | 0–1 | 1 |
-| 5 | test_enable | Test Tone | Off/on | Off |
-| 6 | test_freq | Test Frequency | 100–1000 Hz | 440 |
-| 7 | test_gain | Test Volume | 0–0.5 | 0.05 |
+| 5–7 | test_enable, test_freq, test_gain | Reserved | Hidden | — |
 | 8 | drum_enable | Drum Enable | Off/on | Off |
 | 9 | drum_bpm | Tempo (BPM) | 40–240 | 100 |
 | 10 | drum_volume | Drum Volume | 0–1 | 0.5 |
@@ -185,10 +223,16 @@ signal amplitude by roughly 6 dB. Toggles switch on at 0.5.
 | 15 | ride_volume | Ride Volume | 0–1 | 1 |
 | 16 | bass_enable | Bass Enable | Off/on | Off |
 | 17 | bass_volume | Bass Volume | 0–1 | 0.35 |
+| 18 | drum_pattern | Drum Pattern | Original, Variation, MIDI File | Original |
+| 19 | bass_style | Bass Style | 0–5 | Rock |
+| 20 | bass_pattern | Bass Pattern | Original, Variation, MIDI File | Original |
+| 21 | bass_instrument | Bass Instrument | Fingerstyle, Pick, Upright | Fingerstyle |
+| 22 | bass_key | Bass Key | C–B (0–11) | E (4) |
+| 23 | controlInput | Control Input | Atom Sequence | — |
+| 24 | controlOutput | Control Output | Atom Sequence | — |
 
 Snare Volume also controls the rimclick. Hi-Hat Volume affects both open and
-closed hats. The test sine is independent of the musical clock. Lower Test
-Volume before enabling it. Setting an instrument's volume to zero keeps its
+closed hats. Setting an instrument's volume to zero keeps its
 sequencer running. Disabling it stops its voices immediately.
 
 ## Architecture
@@ -203,7 +247,7 @@ sequencer running. Disabling it stops its voices immediately.
 | [src/plugin.cpp](src/plugin.cpp) | LV2 descriptor, instance state, drum patterns, routing and mix |
 | [src/audio](src/audio/) | WAV decoders, playback voices, bass banks and mappings |
 | [src/sequencer](src/sequencer/) | Clock, MIDI parsing, event generation and playback |
-| [patterns](patterns/) | Runtime bass MIDI file |
+| [patterns](patterns/) | Factory drum and bass loops |
 | [samples](samples/) | Drum WAVs, converted bass PCM and license documents |
 | [tests](tests/) | Decoder tests and offline LV2 rendering |
 | [scripts](scripts/) | PiPedal installation helper |
@@ -216,20 +260,18 @@ lv2_descriptor function returns one descriptor at index zero.
 
 ```text
 Stereo input -> Instrument Volume ------------------------+
-Test oscillator -> Test Volume ---------------------------+
-Clock -> drum grid -> sample voices -> kit mixer ----------+-> stereo outputs
+Clock -> drum MIDI -> sample voices -> kit mixer ----------+-> stereo outputs
 Clock -> bass events -> pitched sample voices -> bass gain-+
 ```
 
 During instantiate, the plugin decodes the six embedded drum WAVs, loads all
-bass assets, parses the MIDI and resolves each note to a sample. Failure to
+bass assets, parses all factory loops and prepares a sample lookup table. Failure to
 load any required resource prevents the entire instance from starting.
 Each instance owns its banks. Multiple instances duplicate the PCM storage.
 
 connect_port records host buffer pointers. run reads the controls once per
 block and advances the clock per audio frame. The left and right inputs
-retain their stereo separation. Each output sums its scaled input, the test
-tone, drums and bass. The generated parts are centered. There is no master
+retain their stereo separation. Each output sums its scaled input, drums and bass. The generated parts are centered. There is no master
 limiter or gain smoothing. Leave headroom and avoid abrupt gain changes.
 cleanup releases the instance and its resources.
 
@@ -238,19 +280,25 @@ cleanup releases the instance and its resources.
 MusicalClock uses 480 pulses per quarter note (PPQN). Each audio frame
 advances the position by `BPM * 480 / (60 * host_sample_rate)` ticks.
 A 4/4 bar spans 1,920 ticks. At 48 kHz and 100 BPM each tick lasts 60 frames.
-Changing tempo preserves the tick position. Switching drum style aligns to
-the next step of the new grid and can take effect in the middle of a bar.
-
-The first active instrument starts at zero. The second joins the current
-position. BassEventSequencer seeks to the next attack and skips notes that
-started earlier. Stopping both instruments resets the clock. Host playback
+Changing tempo preserves the tick position. Both LoopTrack cursors advance even
+when one part is muted. Enabling it never replays earlier attacks.
+Stopping both instruments resets the clock. Host playback
 position, MIDI tempo changes and external MIDI clock do not drive this clock.
 
 ### Drum patterns and voices
 
 The table gives zero-based step indices within each repeating bar.
 Straight styles use eight steps of 240 ticks. Blues and Jazz use twelve
-steps of 160 ticks. The patterns live in src/plugin.cpp.
+steps of 160 ticks. These are the Original loops under patterns/drums.
+The Variations change kick placement and dynamics. The factory generator
+in scripts/generate_patterns.py rewrites 23 loops, preserving the original
+Rock bass file. Run it only when intentionally rebuilding the factory set.
+
+Supported General MIDI notes are 35/36 for kick, 37 for rimclick, 38/40
+for snare, 42/44 for closed hat, 46 for open hat and 51/53/59 for ride.
+Other percussion notes are skipped. A drum file must contain at least one
+supported hit. Velocity scales each hit and note duration does not cut off
+the one-shot sample.
 
 | ID | Style | Kick | Snare or rim | Cymbals |
 |---:|---|---|---|---|
@@ -275,19 +323,20 @@ Open and closed hats do not choke each other. The player advances by
 2. Note On with velocity zero ends a note. The importer pairs notes by track,
    channel and pitch, closes held notes at track end where possible and
    sorts by start tick. All tracks and channels contribute notes.
-3. BassPattern retains notes, meter and duration. BassEventBuilder resolves
-   each note against BassSampleBank using instrument, pitch and velocity.
-   The plugin requires every note to resolve. Current transposition is zero.
-4. BassEventSequencer uses the absolute tick to compute loop number and
-   position. It sends each event with an absolute release tick to BassEngine.
+3. MidiLoop normalizes times to 480 PPQN. LoopTrack maintains separate
+   factory, pending and current custom data. The audio thread swaps prepared
+   vectors at a bar boundary. See [midi_files.hpp](src/midi_files.hpp) for
+   worker requests, Patch notifications and state save/restore.
+4. The bass trigger transposes each pitch and shifts it by octaves until it
+   fits the selected bank. A precomputed table resolves pitch, velocity
+   layer and rotating take without searching the bank during playback.
 5. BassEngine cycles through eight voices. Gain scales with velocity / 127.
    Playback increment is `(48000 / host_rate) * 2^((note - root) / 12)`.
    It uses linear interpolation and a roughly 30 ms release. A sample can
    end before its MIDI note because there is no sustain loop.
 
 BassAsset owns signed 16-bit PCM. The bank holds stable sample addresses
-through unique pointers. Prepared events refer directly to those samples.
-Selection happens during preparation, so replaying a loop reuses its choices.
+through unique pointers. Upright rotates takes for each note and layer.
 
 | Bank | Loader | MIDI range | WAV count | Mapping |
 |---|---|---:|---:|---|
@@ -295,27 +344,27 @@ Selection happens during preparation, so replaying a loop reuses its choices.
 | Pick | BassFreePatsLoader | 26–46 | 13 | One velocity layer |
 | Upright | BassMeatbassLoader | 12–65 | 224 | 14 zones × 4 velocity layers × 4 takes |
 
-Only Fingerstyle is routed to the sequencer. Pick and Upright have no host
-selector yet. BarPosition, BassTransposeController and BassEventBuffer
-provide helpers for bar boundaries, delayed transposition and three event
-buffers. The active plugin uses a fixed event vector. These helpers do not
-provide live pattern switching or a key control in this build.
+**Bass Key** is a chromatic offset from E. C means −4 semitones, E means
+zero and B means +7. Octave folding preserves pitch class but may change
+the contour near the edges of a bank. No scale or mode conversion is applied.
 
 ## Writing a bass pattern
 
-The single runtime file is [patterns/bass/rock/01.mid](patterns/bass/rock/01.mid).
-Keep a copy of the original before experimenting. Edit the source MIDI,
-rebuild the bundle, run the tests and reinstall it. Reload the plugin instance
-after replacement. Editing a file in build/ alone is temporary.
+The same timing rules apply to both parts. The original factory example
+is [patterns/bass/rock/01.mid](patterns/bass/rock/01.mid).
 
-- Export a Standard MIDI File of type 0 or 1 at **480 PPQN**. SMPTE timing
-  and type 2 are unsupported. Other PPQN values fail plugin initialization.
+- Export Standard MIDI File 0 or 1 using PPQN timing. A resolution of 480
+  minimizes rounding. Other PPQN values are converted automatically.
+  SMPTE timing, format 2, empty clips and explicit meters other than 4/4
+  are unsupported. The loader accepts at most 16 MiB, 65,536 parsed notes
+  and 64 simultaneous supported attacks per normalized tick.
 - Export only the bass part. Every note from every track and channel is
-  treated as a bass note. Use MIDI note numbers 26 through 45 inclusive and
-  velocities 1 through 127. Out-of-range notes can prevent loading.
+  treated as a bass note. For the original register on all banks,
+  use notes 26–45. Other notes are folded into range by octaves. Use
+  velocities 1–127 and give each note a positive duration.
 - Use 4/4 to match the drums. Set the end of the last track to the intended
   loop boundary, including the rest after the final note. One bar is 1,920
-  ticks, two bars are 3,840. A longer empty track also extends the loop.
+  ticks, two bars are 3,840. Incomplete bars are padded with silence. A longer empty track can extend the loop.
 - The tempo metadata is parsed but the Tempo control sets playback speed.
   Program changes do not switch bass banks. Pitch bend, sustain pedal and
   controller automation are not reproduced.
@@ -354,10 +403,11 @@ mapping tables rather than parsing SFZ definitions at runtime.
 
 ## Verification and troubleshooting
 
-The default build creates three CTest checks.
+The default build creates four CTest checks.
 
 | Test | What it checks |
 |---|---|
+| midi | Bar switching, instrument and key changes, Patch file loading, failed replacement and state round trip |
 | samples | Decoding embedded kick, snare and closed hi-hat |
 | metadata | Byte equality of the source and packaged plugin.ttl |
 | playback | Loading the shared object, URI, dry path, six drum styles, bass, combined playback, second-bar output and silence after stopping |
@@ -386,9 +436,9 @@ distinguish success from failure. The following checks cover common issues.
 | LV2 headers missing | Install lv2-dev, then configure CMake again. |
 | Build compiler killed | Retry with -j1 and check free memory and disk space. |
 | Plugin absent | Verify the service is running, the bundle is in the host search path and its files are readable by the service account. |
-| Bass Enable missing | Check for stale plugin.ttl, a second copy of the URI or a cached host scan. Ports 16 and 17 must be present. |
-| Instance fails to open | Inspect service logs. Confirm all 249 WAVs and the MIDI are present and readable. Check PPQN and note range. |
-| Bass stays on Rock | This version contains one bass pattern. Drum Style selects only the drum groove. |
+| Bass Enable missing | Check for stale plugin.ttl, a second copy of the URI or a cached host scan. The new bundle has 25 ports including the two Atom ports. |
+| Instance fails to open | Inspect service logs. Confirm all 249 WAVs and 24 factory loops are present and readable. |
+| Bass stays on Rock | Set Bass Style separately and choose a factory pattern. |
 | No backing audio | Both instruments default to off. Check enable switches, gains, host bypass and output routing. |
 | Distorted backing | Lower the levels and move the plugin after distortion effects. |
 | Clicks when switching | Voices stop immediately on disable. Lower the part level before switching. |
