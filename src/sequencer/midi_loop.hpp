@@ -7,7 +7,13 @@
 
 namespace Sequencer {
 
-constexpr uint64_t bar = 1920;
+constexpr uint64_t whole = 4 * 480;
+// Keep these in the same order as the factory_meter LV2 scale points.
+constexpr std::array<uint64_t, 11> factoryMeters = {
+    whole, whole / 2, 3 * whole / 4, 5 * whole / 4, 7 * whole / 4,
+    3 * whole / 8, 5 * whole / 8, 6 * whole / 8, 7 * whole / 8,
+    9 * whole / 8, 12 * whole / 8
+};
 constexpr const char* styles[] = {"rock", "pop", "blues", "half_time", "jazz", "bossa_nova"};
 
 inline bool supportedDrum(uint8_t n)
@@ -22,6 +28,23 @@ inline bool supportedDrum(uint8_t n)
 struct MidiLoop {
     std::vector<MidiNote> notes;
     uint64_t length = 0;
+    std::vector<MidiTimeSignature> signatures;
+
+    // Return the distance to the next bar or meter change, whichever comes first.
+    uint64_t barSpan(uint64_t position) const
+    {
+        if (signatures.empty()) return 0;
+        auto next = std::upper_bound(signatures.begin(), signatures.end(), position,
+            [](uint64_t t, const auto& meter) { return t < meter.tick; });
+        uint64_t span = whole;
+        if (next != signatures.begin()) {
+            const auto& meter = *(next - 1);
+            span = whole * meter.numerator / meter.denominator;
+        }
+        if (next != signatures.end())
+            span = std::min(span, next->tick - position);
+        return span;
+    }
 
     bool load(const std::string& path, bool drums)
     {
@@ -29,15 +52,15 @@ struct MidiLoop {
         if (!MidiFileLoader::load(path, midi) || !midi.durationTicks ||
             midi.notes.size() > 65536)
             return false;
-        for (auto meter : midi.timeSignatures)
-            if (meter.numerator != 4 || meter.denominator != 4)
-                return false;
-
         const auto scale = [&](uint64_t t) {
             return (t * 480 + midi.ticksPerQuarter / 2) / midi.ticksPerQuarter;
         };
-        // Preserve trailing rests and pad short exports to a whole bar.
-        length = ((scale(midi.durationTicks) + bar - 1) / bar) * bar;
+        length = scale(midi.durationTicks);
+        signatures.clear();
+        for (auto meter : midi.timeSignatures) {
+            meter.tick = scale(meter.tick);
+            if (meter.tick < length) signatures.push_back(meter);
+        }
         notes.clear();
         unsigned simultaneous = 0;
         for (auto n : midi.notes) {
@@ -79,6 +102,11 @@ struct LoopTrack {
         return true;
     }
 
+    uint64_t barSpan(uint64_t tick) const
+    {
+        return playing == 12 ? custom.barSpan(tick - cycle) : 0;
+    }
+
     // Only the audio thread changes playback pointers. Swaps never free storage.
     void boundary(uint64_t tick)
     {
@@ -87,7 +115,10 @@ struct LoopTrack {
             std::swap(custom, pending);
             replace = false;
         }
-        if (requested == playing && !changed && tick)
+        // Factory parts restart each bar. Keep an imported multi-bar clip
+        // running until the first shared boundary at or after its end.
+        if (playing == 12 && requested == playing && !changed && tick &&
+            tick - cycle < custom.length)
             return;
         playing = requested;
         loop = playing == 12 ? &custom : &factory[playing];
@@ -100,7 +131,7 @@ struct LoopTrack {
     {
         if (!loop || !loop->length)
             return;
-        if (tick >= cycle + loop->length) {
+        if (playing != 12 && tick >= cycle + loop->length) {
             cycle += loop->length;
             index = 0;
         }
@@ -111,5 +142,19 @@ struct LoopTrack {
         }
     }
 };
+
+inline uint64_t transportBar(uint64_t tick, uint64_t factoryBar,
+                             const LoopTrack* drums, const LoopTrack* bass)
+{
+    bool external = false;
+    for (auto part : {drums, bass}) {
+        if (part && part->playing == 12 && part->custom.length) {
+            external = true;
+            if (auto span = part->barSpan(tick)) return span;
+        }
+    }
+    // Standard MIDI without a time signature defaults to 4/4.
+    return external ? whole : factoryBar;
+}
 
 } // namespace Sequencer

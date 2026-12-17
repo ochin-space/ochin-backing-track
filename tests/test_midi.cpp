@@ -83,6 +83,36 @@ int main(int argc, char** argv)
         desc->run(h, l.size());
         return l;
     };
+    // At 240 BPM and 48 kHz, a 3/8 bar lasts exactly 18,000 frames.
+    // Compare each isolated factory part with its 4/4 reference. When
+    // either part uses an external 4/4 file the selector must have no effect.
+    float meter = 0;
+    desc->connect_port(h, 25, &meter);
+    auto phrase = [&](int part, float selection, int custom) {
+        c[8] = c[16] = 0;
+        render();
+        c[7] = custom == 8 ? 2 : 0;
+        c[20] = custom == 16 ? 2 : 0;
+        meter = selection;
+        c[part] = 1;
+        if (custom) c[custom] = 1;
+        std::vector<float> result;
+        for (int i = 0; i < 5; ++i) {
+            auto block = render();
+            result.insert(result.end(), block.begin(), block.end());
+        }
+        return result;
+    };
+    render(dir + "patterns/drums/rock/01.mid", dir + "patterns/bass/rock/01.mid");
+    for (int part : {8, 16}) {
+        auto four = phrase(part, 0, 0);
+        auto three = phrase(part, 5, 0);
+        CHECK(std::equal(four.begin(), four.begin() + 18000, three.begin()));
+        CHECK(four != three);
+        auto mixed = phrase(part, 0, 24 - part);
+        CHECK(mixed == phrase(part, 5, 24 - part));
+    }
+    c[8] = c[16] = c[7] = c[20] = meter = 0;
     const decltype(l) silence{};
     CHECK(render() == silence);
     c[16] = 1;

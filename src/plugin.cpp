@@ -36,7 +36,7 @@ enum PortIndex {
     BASS_ENABLE,
     BASS_VOLUME,
     TEST_GAIN, BASS_STYLE, BASS_PATTERN, BASS_INSTRUMENT, BASS_KEY,
-    CONTROL_IN, CONTROL_OUT
+    CONTROL_IN, CONTROL_OUT, FACTORY_METER
 };
 
 struct Plugin {
@@ -61,6 +61,7 @@ struct Plugin {
 
     double sample_rate = 48000.0;
     const float *drumPattern{}, *bassStyle{}, *bassPattern{}, *instrument{}, *key{};
+    const float* factoryMeter = nullptr;
     MidiFiles files;
     Audio::BassSampleBank bass_bank;
     Audio::BassEngine bass_engine;
@@ -226,6 +227,7 @@ static void connect_port(
     case OUTPUT_L:    p->output_l = static_cast<float*>(data); break;
     case OUTPUT_R:    p->output_r = static_cast<float*>(data); break;
     case DRY_GAIN:    p->dry_gain = static_cast<const float*>(data); break;
+    case FACTORY_METER: p->factoryMeter = static_cast<const float*>(data); break;
     case DRUM_PATTERN: p->drumPattern = static_cast<const float*>(data); break;
     case BASS_STYLE: p->bassStyle = static_cast<const float*>(data); break;
     case BASS_PATTERN: p->bassPattern = static_cast<const float*>(data); break;
@@ -285,6 +287,8 @@ static void run(LV2_Handle instance, uint32_t n_samples)
     auto& line = p->files.parts[1].track;
     kit.requested = select(p->drum_style, p->drumPattern);
     line.requested = select(p->bassStyle, p->bassPattern);
+    const auto factoryBar = Sequencer::factoryMeters[
+        choice(p->factoryMeter, Sequencer::factoryMeters.size() - 1)];
     const int sound = choice(p->instrument, 2);
     const int transpose = choice(p->key, 11, 4) - 4;
 
@@ -342,7 +346,8 @@ static void run(LV2_Handle instance, uint32_t n_samples)
                 line.boundary(tick);
                 p->sound = sound;
                 p->transpose = transpose;
-                p->nextBar += Sequencer::bar;
+                p->nextBar += Sequencer::transportBar(tick, factoryBar,
+                    drums_enabled ? &kit : nullptr, bass_enabled ? &line : nullptr);
             }
             // Advance muted tracks too, so enabling one never replays old attacks.
             kit.process(tick, [&](const auto& note, uint64_t) {

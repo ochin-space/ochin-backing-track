@@ -45,15 +45,39 @@ Instrument Volume has its own group. Each instrument has two adjacent groups.
 | Bass Base | Enable, volume, style, pattern and Bass MIDI |
 | Bass Controls | Instrument and key |
 
+**Factory Meter** sets one shared time signature for both Original and
+Variation parts. Choose 4/4 (default), 2/4, 3/4, 5/4, 7/4, 3/8, 5/8, 6/8,
+7/8, 9/8 or 12/8. Changes take effect together at the next bar. When an
+enabled part plays an external MIDI file, the selector stays visible but
+has no effect. Both parts follow the file's meter, including any meter
+changes. Returning to factory playback restores the selected meter.
+
 **Tempo (BPM)** sets the speed of both parts.
 Each Style selector applies only to its own instrument. **Original** selects
 01.mid and **Variation** selects 02.mid for that style. Try Blues on both
 parts, then change Bass Instrument to Upright and switch the drum variation.
 
 While playing, changes to styles, patterns, instrument and key take effect
-on the next 4/4 bar. At 100 BPM the wait can be up to 2.4 seconds. The
+on the next bar. In 4/4 at 100 BPM the wait can be up to 2.4 seconds. The
 unchanged part keeps its position, including in longer loops. Already
 triggered voices can finish. When stopped, changes apply on the next start.
+
+### Paired MIDI examples
+
+The ZIP includes two extra four-bar arrangements per style. Choose matching
+filenames in bass/ and drums/ and set both Pattern controls to MIDI File.
+The numbers 03 and 04 are filenames, not extra Pattern menu values.
+The four bars follow E, A, E and B. Keep Bass Key at E for the original
+pitch classes. Try 100 BPM to start, then adjust the shared tempo by ear.
+
+| Folder | 03 | 04 |
+|---|---|---|
+| rock | Overdrive (4/4) | Three-Lanes (3/4) |
+| pop | Glass-Lights (4/4) | Carousel (3/8) |
+| blues | Shuffle (4/4) | Slow-Burn (6/8) |
+| half_time | Low-Tide (4/4) | After-Dark (4/4) |
+| jazz | Blue-Walk (4/4) | Waltz (3/4) |
+| bossa_nova | Copacabana (4/4) | Quiet-Bay (4/4) |
 
 ### Use your own MIDI files in PiPedal
 
@@ -62,7 +86,7 @@ picker. PiPedal extracts the MIDI files into the shared library. Choose the
 individual files separately for each instrument. Selecting a ZIP does not
 automatically pair parts or split a full-song MIDI into tracks.
 
-Try [Ochin-MIDI.zip](Ochin-MIDI.zip), which contains all 24 factory loops.
+Try [Ochin-MIDI.zip](Ochin-MIDI.zip), which contains 24 factory files and 24 additional MIDI examples.
 Upload once, then select Ochin-MIDI/drums/rock/01.mid in Drum MIDI and
 Ochin-MIDI/bass/rock/01.mid in Bass MIDI. If your previous files are in
 OchinBassLoops or OchinDrumLoops, reimport them to browse them in both
@@ -160,8 +184,8 @@ build/ochin_backing_track.lv2/
 ├── ochin_backing_track.so
 ├── DRS-Kit-LICENSE.txt
 ├── patterns/
-│   ├── bass/         6 styles × 2 MIDI loops
-│   └── drums/        6 styles × 2 MIDI loops
+│   ├── bass/         6 styles × 4 MIDI loops
+│   └── drums/        6 styles × 4 MIDI loops
 └── samples/bass/
     ├── finger/       12 WAV files and documentation
     ├── pick/         13 WAV files and documentation
@@ -234,7 +258,7 @@ directories and rescan. Save any presets that depend on the plugin first.
 
 ## Controls
 
-Ports 0–3 carry audio. Ports 4–22 are control inputs. The retired test
+Ports 0–3 carry audio. Ports 4–22 and 25 are control inputs. The retired test
 oscillator slots 5, 6 and 18 are hidden and ignored. Drum Pattern and the
 retired Test Volume have exchanged indices 18 and 7 to keep the groups
 contiguous. PiPedal stores control values by symbol. Recheck automation in
@@ -269,6 +293,7 @@ signal amplitude by roughly 6 dB. Toggles switch on at 0.5.
 | 22 | bass_key | Bass Key | C–B (0–11) | E (4) |
 | 23 | controlInput | Control Input | Atom Sequence | — |
 | 24 | controlOutput | Control Output | Atom Sequence | — |
+| 25 | factory_meter | Factory Meter | 11 time signatures | 4/4 |
 
 Snare Volume also controls the rimclick. Hi-Hat Volume affects both open and
 closed hats. Setting an instrument's volume to zero keeps its
@@ -319,7 +344,20 @@ cleanup releases the instance and its resources.
 MusicalClock uses 480 pulses per quarter note (PPQN). Each audio frame
 advances the position by `BPM * 480 / (60 * host_sample_rate)` ticks.
 A 4/4 bar spans 1,920 ticks. At 48 kHz and 100 BPM each tick lasts 60 frames.
-Changing tempo preserves the tick position. Both LoopTrack cursors advance even
+Changing tempo preserves the tick position.
+The meter follows MIDI time signature events, including changes within
+a clip. The enabled custom drum file takes priority, followed by the
+enabled custom bass file. Without a meter map the default is 4/4.
+BPM always counts quarter notes. A 3/8 bar lasts 720 ticks (0.9 seconds
+at 100 BPM), while 6/8 lasts 1,440 ticks. MIDI tempo events are ignored.
+
+Imported clips keep their note timing and repeat at the first shared
+bar boundary at or after their end. If the parts use different meters,
+the shorter phrase may have a trailing rest. Factory patterns are 4/4
+phrases that restart each bar, so a shorter meter omits later attacks and
+a longer meter repeats the beginning. For idiomatic accents in other
+meters, use matching custom parts.
+Both LoopTrack cursors advance even
 when one part is muted. Enabling it never replays earlier attacks.
 Stopping both instruments resets the clock. Host playback
 position, MIDI tempo changes and external MIDI clock do not drive this clock.
@@ -330,7 +368,7 @@ The table gives zero-based step indices within each repeating bar.
 Straight styles use eight steps of 240 ticks. Blues and Jazz use twelve
 steps of 160 ticks. These are the Original loops under patterns/drums.
 The Variations change kick placement and dynamics. The factory generator
-in scripts/generate_patterns.py rewrites 23 loops, preserving the original
+in scripts/generate_patterns.py rewrites 47 loops, preserving the original
 Rock bass file. Run it only when intentionally rebuilding the factory set.
 
 Supported General MIDI notes are 35/36 for kick, 37 for rimclick, 38/40
@@ -394,14 +432,13 @@ is [patterns/bass/rock/01.mid](patterns/bass/rock/01.mid).
 
 - Export Standard MIDI File 0 or 1 using PPQN timing. A resolution of 480
   minimizes rounding. Other PPQN values are converted automatically.
-  SMPTE timing, format 2, empty clips and explicit meters other than 4/4
-  are unsupported. The loader accepts at most 16 MiB, 65,536 parsed notes
+  SMPTE timing, format 2 and empty clips are unsupported. The loader accepts at most 16 MiB, 65,536 parsed notes
   and 64 simultaneous supported attacks per normalized tick.
 - Export only the bass part. Every note from every track and channel is
   treated as a bass note. For the original register on all banks,
   use notes 26–45. Other notes are folded into range by octaves. Use
   velocities 1–127 and give each note a positive duration.
-- Use 4/4 to match the drums. Set the end of the last track to the intended
+- Set the end of the last track to the intended
   loop boundary, including the rest after the final note. One bar is 1,920
   ticks, two bars are 3,840. Incomplete bars are padded with silence. A longer empty track can extend the loop.
 - The tempo metadata is parsed but the Tempo control sets playback speed.
@@ -443,12 +480,13 @@ mapping tables rather than parsing SFZ definitions at runtime.
 ## Verification and troubleshooting
 
 Run `python3 tests/test_midi_zip.py` to check the shared upload directory
-and verify all 24 archived files against the factory MIDI sources.
+and verify all 48 archived files against the factory MIDI sources.
 
-The default build creates four CTest checks.
+The default build creates five CTest checks.
 
 | Test | What it checks |
 |---|---|
+| meter | 3/8 to 3/4 changes, loop restart and incomplete final bars |
 | midi | Bar switching, instrument and key changes, Patch file loading, failed replacement and state round trip |
 | samples | Decoding embedded kick, snare and closed hi-hat |
 | metadata | Byte equality of the source and packaged plugin.ttl |
@@ -478,7 +516,7 @@ distinguish success from failure. The following checks cover common issues.
 | LV2 headers missing | Install lv2-dev, then configure CMake again. |
 | Build compiler killed | Retry with -j1 and check free memory and disk space. |
 | Plugin absent | Verify the service is running, the bundle is in the host search path and its files are readable by the service account. |
-| Bass Enable missing | Check for stale plugin.ttl, a second copy of the URI or a cached host scan. The new bundle has 25 ports including the two Atom ports. |
+| Bass Enable missing | Check for stale plugin.ttl, a second copy of the URI or a cached host scan. The new bundle has 26 ports including the two Atom ports. |
 | Instance fails to open | Inspect service logs. Confirm all 249 WAVs and 24 factory loops are present and readable. |
 | Bass stays on Rock | Set Bass Style separately and choose a factory pattern. |
 | No backing audio | Both instruments default to off. Check enable switches, gains, host bypass and output routing. |
