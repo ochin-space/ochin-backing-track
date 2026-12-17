@@ -50,7 +50,7 @@ int main(int argc, char** argv)
     CHECK(h);
     float c[23]{};
     c[5] = 1; // The retired oscillator must stay silent even with old presets.
-    c[6] = 440; c[7] = .2f;
+    c[6] = 440; c[18] = .2f;
     c[9] = 240;
     for (int i : {10,12,13,14,15,17}) c[i] = 1;
     c[22] = 4;
@@ -113,7 +113,7 @@ int main(int argc, char** argv)
         c[16] = 1;
     }
     c[21] = 0; c[22] = 4;
-    c[18] = c[20] = 2;
+    c[7] = c[20] = 2;
     const auto drum = dir + "patterns/drums/jazz/02.mid";
     const auto bass = dir + "patterns/bass/rock/01.mid";
     CHECK(render(drum, bass) == first);

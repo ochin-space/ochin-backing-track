@@ -15,7 +15,7 @@ static bool check(const LV2_Descriptor* d, const char* path, double rate)
         return false;
 
     std::array<float, 256> input{}, left{}, right{};
-    float controls[] = {1, 0, 440, .05f, 0, 100, .5f, 0, 1, 1, 1, 1, 0, .35f};
+    float controls[] = {1, 0, 440, 0, 0, 100, .5f, 0, 1, 1, 1, 1, 0, .35f};
     d->connect_port(instance, 0, input.data());
     d->connect_port(instance, 1, input.data());
     d->connect_port(instance, 2, left.data());

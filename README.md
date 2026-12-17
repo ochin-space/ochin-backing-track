@@ -36,8 +36,16 @@ PiPedal renders the control groups and file pickers from the LV2 metadata.
 
 ### Change the groove
 
-The panel groups controls under Instrument, Drums and Tempo, Drum Mixer,
-Bass, Drum Loop and Bass Loop. **Tempo (BPM)** sets the speed of both parts.
+Instrument Volume has its own group. Each instrument has two adjacent groups.
+
+| Group | Controls |
+|---|---|
+| Drums Base | Pattern, enable, tempo, volume, style and Drum MIDI |
+| Drums Controls | Kick, snare, hi-hat and ride levels |
+| Bass Base | Enable, volume, style, pattern and Bass MIDI |
+| Bass Controls | Instrument and key |
+
+**Tempo (BPM)** sets the speed of both parts.
 Each Style selector applies only to its own instrument. **Original** selects
 01.mid and **Variation** selects 02.mid for that style. Try Blues on both
 parts, then change Bass Instrument to Upright and switch the drum variation.
@@ -49,7 +57,34 @@ triggered voices can finish. When stopped, changes apply on the next start.
 
 ### Use your own MIDI files in PiPedal
 
-1. Open **Drum MIDI** or **Bass MIDI** in the corresponding loop group.
+Both file pickers browse **OchinMidiLoops**. Upload one ZIP through either
+picker. PiPedal extracts the MIDI files into the shared library. Choose the
+individual files separately for each instrument. Selecting a ZIP does not
+automatically pair parts or split a full-song MIDI into tracks.
+
+Try [Ochin-MIDI.zip](Ochin-MIDI.zip), which contains all 24 factory loops.
+Upload once, then select Ochin-MIDI/drums/rock/01.mid in Drum MIDI and
+Ochin-MIDI/bass/rock/01.mid in Bass MIDI. If your previous files are in
+OchinBassLoops or OchinDrumLoops, reimport them to browse them in both
+pickers. Existing files are left in place.
+
+To create your own pack, put the parts in subdirectories such as bass/ and
+drums/ under a folder named MyLoops. On a computer with Python 3, run
+
+```sh
+python3 scripts/pack_midi.py MyLoops MyLoops.zip
+```
+
+The script preserves subfolders, normalizes .mid and .midi extensions to
+.mid, and checks file headers and sizes. It adds a ZIP comment to small
+archives to reduce the chance of a short HTTP request being buffered by
+PiPedal. No MIDI data is changed. Standard ZIP tools also work. Use lowercase
+.zip and .mid extensions and a single root folder. Use a fresh folder name
+to avoid overwriting earlier uploads. If the browser reports an upload
+failure, check the service log before retrying. A parser error after upload
+means the clip reached the plugin and must meet the MIDI requirements below.
+
+1. Open **Drum MIDI** or **Bass MIDI** in the corresponding Base group.
    Use the file picker to upload or select a .mid or .midi file. Export
    separate parts from your DAW. See [MIDI requirements](#writing-a-bass-pattern).
 2. Set **Drum Pattern** or **Bass Pattern** to **MIDI File**. The selected
@@ -200,7 +235,10 @@ directories and rescan. Save any presets that depend on the plugin first.
 ## Controls
 
 Ports 0–3 carry audio. Ports 4–22 are control inputs. The retired test
-oscillator slots 5–7 are hidden and ignored to preserve old port indices.
+oscillator slots 5, 6 and 18 are hidden and ignored. Drum Pattern and the
+retired Test Volume have exchanged indices 18 and 7 to keep the groups
+contiguous. PiPedal stores control values by symbol. Recheck automation in
+other hosts that store numeric indices. Update the binary and TTL together.
 Ports 23–24 carry LV2 Atom messages for file selection and notifications.
 Gain values are linear multipliers. A gain of 0.5 reduces
 signal amplitude by roughly 6 dB. Toggles switch on at 0.5.
@@ -212,7 +250,8 @@ signal amplitude by roughly 6 dB. Toggles switch on at 0.5.
 | 2 | out_l | Output L | Audio | — |
 | 3 | out_r | Output R | Audio | — |
 | 4 | dry_gain | Instrument Volume | 0–1 | 1 |
-| 5–7 | test_enable, test_freq, test_gain | Reserved | Hidden | — |
+| 5–6 | test_enable, test_freq | Reserved | Hidden | — |
+| 7 | drum_pattern | Drum Pattern | Original, Variation, MIDI File | Original |
 | 8 | drum_enable | Drum Enable | Off/on | Off |
 | 9 | drum_bpm | Tempo (BPM) | 40–240 | 100 |
 | 10 | drum_volume | Drum Volume | 0–1 | 0.5 |
@@ -223,7 +262,7 @@ signal amplitude by roughly 6 dB. Toggles switch on at 0.5.
 | 15 | ride_volume | Ride Volume | 0–1 | 1 |
 | 16 | bass_enable | Bass Enable | Off/on | Off |
 | 17 | bass_volume | Bass Volume | 0–1 | 0.35 |
-| 18 | drum_pattern | Drum Pattern | Original, Variation, MIDI File | Original |
+| 18 | test_gain | Reserved | Hidden | — |
 | 19 | bass_style | Bass Style | 0–5 | Rock |
 | 20 | bass_pattern | Bass Pattern | Original, Variation, MIDI File | Original |
 | 21 | bass_instrument | Bass Instrument | Fingerstyle, Pick, Upright | Fingerstyle |
@@ -402,6 +441,9 @@ and round-robin take, for example a0_vl1_rr1.wav. The loader uses C++
 mapping tables rather than parsing SFZ definitions at runtime.
 
 ## Verification and troubleshooting
+
+Run `python3 tests/test_midi_zip.py` to check the shared upload directory
+and verify all 24 archived files against the factory MIDI sources.
 
 The default build creates four CTest checks.
 
