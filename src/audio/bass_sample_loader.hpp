@@ -27,9 +27,9 @@ private:
     }
 
 public:
-    // Carica un WAV PCM16 mono a 48000 Hz.
-    // La memoria risultante appartiene al vettore pcm.
-    // Da chiamare esclusivamente fuori dal callback audio.
+    // Load a mono 48 kHz PCM16 WAV file.
+    // The pcm vector owns the decoded data.
+    // Call only outside the audio callback.
 
     static bool load(
         const std::string& filename,

@@ -23,13 +23,13 @@ struct BassAsset {
     BassAsset(BassAsset&&) = delete;
     BassAsset& operator=(BassAsset&&) = delete;
 
-    // Memoria proprietaria del campione.
+    // Owned PCM sample data.
     std::vector<int16_t> pcm;
 
-    // Vista utilizzata da BassEngine.
+    // Non-owning view used by BassEngine.
     BassSample sample;
 
-    // Strumento e metadati per la selezione del campione.
+    // Instrument and sample selection parameters.
     BassInstrument instrument = BassInstrument::Fingerstyle;
     uint8_t rootNote = 0;
     uint8_t lowNote = 0;
@@ -66,7 +66,7 @@ struct BassAsset {
         velocityHigh = velHigh;
         roundRobin = rr;
 
-        // Aggiorna la vista solo dopo il caricamento completo.
+        // Update the view only after the entire sample has loaded.
         sample.data = pcm.data();
         sample.length = pcm.size();
 

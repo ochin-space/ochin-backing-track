@@ -31,4 +31,4 @@ with out.open("w") as f:
 
     f.write("}\n")
 
-print(f"Creato {out}")
+print(f"Created {out}")
