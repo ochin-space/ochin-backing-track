@@ -96,7 +96,7 @@ struct Sample {
 
 struct Voice {
     const Sample* sample = nullptr;
-    size_t position = 0;
+    double position = 0.0;
     float gain = 1.0f;
 
     void trigger(const Sample* s, float level = 1.0f)
@@ -106,14 +106,18 @@ struct Voice {
         gain = level;
     }
 
-    float next()
+    float next(double increment = 1.0)
     {
         if (!sample || position >= sample->length()) {
             sample = nullptr;
             return 0.0f;
         }
 
-        return sample->at(position++) * gain;
+        const size_t index = static_cast<size_t>(position);
+        const float fraction = static_cast<float>(position - index);
+        const float a = sample->at(index);
+        position += increment;
+        return (a + fraction * (sample->at(index + 1) - a)) * gain;
     }
 };
 

@@ -2,3 +2,11 @@ build/
 *.o
 *.so
 tests/test_samples
+
+# Local archives, intermediate conversions and editor snapshots
+samples/bass/freepats/*.7z
+samples/bass/freepats/extracted/*/*/samples/
+samples/bass/freepats/extracted/*/*/*.sfz
+samples/bass/meatbass/*.zip
+samples/bass/meatbass/converted/upright/
+src/plugin.cpp.pre-midi

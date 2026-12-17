@@ -2,6 +2,7 @@
 @prefix doap: <http://usefulinc.com/ns/doap#> .
 @prefix units: <http://lv2plug.in/ns/extensions/units#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf:  <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
 
 <urn:ochin:backing-track>
     a lv2:Plugin ;
@@ -99,6 +100,77 @@
         lv2:symbol "drum_volume" ;
         lv2:name "Drum Volume" ;
         lv2:default 0.5 ;
+        lv2:minimum 0.0 ;
+        lv2:maximum 1.0 ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 11 ;
+        lv2:symbol "drum_style" ;
+        lv2:name "Drum Style" ;
+        lv2:portProperty lv2:integer, lv2:enumeration ;
+        lv2:default 0 ;
+        lv2:minimum 0 ;
+        lv2:maximum 5 ;
+        lv2:scalePoint [ rdfs:label "Rock" ; rdf:value 0 ] ;
+        lv2:scalePoint [ rdfs:label "Pop" ; rdf:value 1 ] ;
+        lv2:scalePoint [ rdfs:label "Blues" ; rdf:value 2 ] ;
+        lv2:scalePoint [ rdfs:label "Half-time" ; rdf:value 3 ] ;
+        lv2:scalePoint [ rdfs:label "Jazz" ; rdf:value 4 ] ;
+        lv2:scalePoint [ rdfs:label "Bossa Nova" ; rdf:value 5 ] ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 12 ;
+        lv2:symbol "kick_volume" ;
+        lv2:name "Kick Volume" ;
+        lv2:default 1.0 ;
+        lv2:minimum 0.0 ;
+        lv2:maximum 1.0 ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 13 ;
+        lv2:symbol "snare_volume" ;
+        lv2:name "Snare Volume" ;
+        lv2:default 1.0 ;
+        lv2:minimum 0.0 ;
+        lv2:maximum 1.0 ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 14 ;
+        lv2:symbol "hihat_volume" ;
+        lv2:name "Hi-Hat Volume" ;
+        lv2:default 1.0 ;
+        lv2:minimum 0.0 ;
+        lv2:maximum 1.0 ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 15 ;
+        lv2:symbol "ride_volume" ;
+        lv2:name "Ride Volume" ;
+        lv2:default 1.0 ;
+        lv2:minimum 0.0 ;
+        lv2:maximum 1.0 ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 16 ;
+        lv2:symbol "bass_enable" ;
+        lv2:name "Bass Enable" ;
+        lv2:portProperty lv2:toggled ;
+        lv2:default 0 ;
+        lv2:minimum 0 ;
+        lv2:maximum 1 ;
+    ],
+    [
+        a lv2:InputPort, lv2:ControlPort ;
+        lv2:index 17 ;
+        lv2:symbol "bass_volume" ;
+        lv2:name "Bass Volume" ;
+        lv2:default 0.35 ;
         lv2:minimum 0.0 ;
         lv2:maximum 1.0 ;
     ] .

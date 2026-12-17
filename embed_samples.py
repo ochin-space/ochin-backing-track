@@ -4,6 +4,9 @@ files = {
     "KICK_WAV": "samples/kick.wav",
     "SNARE_WAV": "samples/snare.wav",
     "HIHAT_WAV": "samples/hihat.wav",
+    "RIDE_WAV": "samples/ride.wav",
+    "OPEN_HIHAT_WAV": "samples/open_hihat.wav",
+    "RIMCLICK_WAV": "samples/rimclick.wav",
 }
 
 out = Path("src/audio/embedded_samples.hpp")
