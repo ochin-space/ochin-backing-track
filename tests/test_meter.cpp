@@ -19,6 +19,18 @@ int main(int argc, char** argv)
             CHECK(line.barSpan(0) && line.barSpan(0) == kit.barSpan(0));
             CHECK(line.length == kit.length);
             CHECK(line.length == line.barSpan(0) * (name.string().size() == 6 ? 1 : 4));
+            Sequencer::MidiLoop split;
+            for (auto part : {&line, &kit}) {
+                CHECK(split.load((root / style / name).string(), part == &kit));
+                CHECK(split.length == part->length && split.barSpan(0) == part->barSpan(0));
+                CHECK(split.notes.size() == part->notes.size());
+                for (size_t i = 0; i < split.notes.size(); ++i) {
+                    auto& a = split.notes[i];
+                    auto& b = part->notes[i];
+                    CHECK(a.startTick == b.startTick && a.endTick == b.endTick &&
+                          a.note == b.note && a.velocity == b.velocity);
+                }
+            }
             ++count;
         }
         CHECK(count == 4);

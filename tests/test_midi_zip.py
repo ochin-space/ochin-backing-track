@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert z.testzip() is None
         expected = {"Ochin-MIDI/" + p.relative_to(patterns).as_posix(): p
                     for p in patterns.rglob("*.mid")}
-        assert len(expected) == 48
+        assert len(expected) == 72
         assert sorted(z.namelist()) == sorted(expected)
         for name, source in expected.items():
             assert z.read(name) == source.read_bytes()

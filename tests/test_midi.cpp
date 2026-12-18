@@ -153,13 +153,30 @@ int main(int argc, char** argv)
     CHECK(render() != silence);
     c[8] = 0;
     render("", dir + "manifest.ttl");
+    const auto combined = dir + "patterns/rock/01.mid";
+    auto drumRef = phrase(8, 0, 0);
+    // Each pitch and velocity layer cycles through four sample takes.
+    auto bassCycle = [&](int selection, int custom) {
+        std::vector<std::vector<float>> takes;
+        for (int i = 0; i < 4; ++i) takes.push_back(phrase(16, selection, custom));
+        return takes;
+    };
+    auto bassRef = bassCycle(0, 0);
+    c[16] = 0;
+    render(combined, combined);
+    CHECK(phrase(8, 5, 8) == drumRef);
+    CHECK(bassCycle(5, 16) == bassRef);
+    c[16] = 0;
+    render();
     CHECK(state->save(h, [](void* ctx, uint32_t key, const void* data, size_t, uint32_t, uint32_t) {
         static_cast<Host*>(ctx)->paths[key] = static_cast<const char*>(data);
         return LV2_STATE_SUCCESS;
     }, &host, 0, features) == LV2_STATE_SUCCESS);
     CHECK(host.paths.size() == 2);
-    CHECK(host.paths.at(host.ids.at("urn:ochin:backing-track#bassFile")) == bass);
-    render("", dir + "patterns/bass/pop/02.mid");
+    CHECK(host.paths.at(host.ids.at("urn:ochin:backing-track#bassFile")) == combined);
+    CHECK(host.paths.at(host.ids.at("urn:ochin:backing-track#drumFile")) == combined);
+    render(drum, dir + "patterns/pop/02.mid");
+    CHECK(phrase(8, 0, 8) != drumRef);
     CHECK(state->restore(h, [](void* ctx, uint32_t key, size_t* size, uint32_t* type, uint32_t*) -> const void* {
         auto& host = *static_cast<Host*>(ctx);
         auto& s = host.paths.at(key);
@@ -167,8 +184,9 @@ int main(int argc, char** argv)
         *type = host.ids.at(LV2_ATOM__Path);
         return s.c_str();
     }, &host, 0, features) == LV2_STATE_SUCCESS);
-    c[16] = 1;
-    CHECK(render() == first);
+    CHECK(bassCycle(0, 16) == bassRef);
+    CHECK(phrase(8, 5, 8) == drumRef);
+    CHECK(bassCycle(5, 16) == bassRef);
     desc->cleanup(h);
     dlclose(lib);
 }

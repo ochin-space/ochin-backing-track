@@ -227,6 +227,7 @@ static void connect_port(
     case OUTPUT_L:    p->output_l = static_cast<float*>(data); break;
     case OUTPUT_R:    p->output_r = static_cast<float*>(data); break;
     case DRY_GAIN:    p->dry_gain = static_cast<const float*>(data); break;
+
     case FACTORY_METER: p->factoryMeter = static_cast<const float*>(data); break;
     case DRUM_PATTERN: p->drumPattern = static_cast<const float*>(data); break;
     case BASS_STYLE: p->bassStyle = static_cast<const float*>(data); break;
@@ -281,7 +282,7 @@ static void run(LV2_Handle instance, uint32_t n_samples)
     };
     auto select = [&](const float* style, const float* pattern) {
         const int number = choice(pattern, 2);
-        return number == 2 ? 12 : choice(style, 5) * 2 + number;
+        return number == 2 ? Sequencer::LoopTrack::separateFile : choice(style, 5) * 2 + number;
     };
     auto& kit = p->files.parts[0].track;
     auto& line = p->files.parts[1].track;
@@ -399,7 +400,7 @@ static const void* extension(const char* uri)
     static const LV2_Worker_Interface worker = {
         [](LV2_Handle h, LV2_Worker_Respond_Function reply, LV2_Worker_Respond_Handle ctx,
            uint32_t size, const void* data) {
-            if (size != 1 || *static_cast<const uint8_t*>(data) > 1)
+            if (size != 1 || *static_cast<const uint8_t*>(data) >= MidiFiles::partCount)
                 return LV2_WORKER_ERR_UNKNOWN;
             const auto i = *static_cast<const uint8_t*>(data);
             const uint8_t result[] = {i, static_cast<Plugin*>(h)->files.load(i)};
@@ -407,7 +408,7 @@ static const void* extension(const char* uri)
         },
         [](LV2_Handle h, uint32_t size, const void* data) {
             const auto result = static_cast<const uint8_t*>(data);
-            if (size != 2 || result[0] > 1) return LV2_WORKER_ERR_UNKNOWN;
+            if (size != 2 || result[0] >= MidiFiles::partCount) return LV2_WORKER_ERR_UNKNOWN;
             auto& files = static_cast<Plugin*>(h)->files;
             auto& part = files.parts[result[0]];
             part.busy = false;

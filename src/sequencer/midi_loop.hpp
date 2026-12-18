@@ -49,7 +49,19 @@ struct MidiLoop {
     bool load(const std::string& path, bool drums)
     {
         MidiPattern midi;
-        if (!MidiFileLoader::load(path, midi) || !midi.durationTicks ||
+        if (!MidiFileLoader::load(path, midi)) return false;
+        // Single-part exports may use any channel. Paired files use GM drums and bass on 1.
+        bool hasDrums = false, hasBass = false;
+        for (const auto& note : midi.notes) {
+            hasDrums |= note.channel == 9;
+            hasBass |= note.channel == 0;
+        }
+        return prepare(midi, drums, hasDrums && hasBass ? (drums ? 9 : 0) : -1);
+    }
+
+    bool prepare(const MidiPattern& midi, bool drums, int channel = -1)
+    {
+        if (!midi.durationTicks ||
             midi.notes.size() > 65536)
             return false;
         const auto scale = [&](uint64_t t) {
@@ -64,6 +76,7 @@ struct MidiLoop {
         notes.clear();
         unsigned simultaneous = 0;
         for (auto n : midi.notes) {
+            if (channel >= 0 && n.channel != channel) continue;
             if (n.endTick <= n.startTick || (drums && !supportedDrum(n.note)))
                 continue;
             n.startTick = scale(n.startTick);
@@ -82,6 +95,7 @@ struct MidiLoop {
 
 struct LoopTrack {
     std::array<MidiLoop, 12> factory;
+    static constexpr int separateFile = 12;
     MidiLoop custom, pending;
     bool replace = false;
     int requested = 0;
@@ -104,24 +118,24 @@ struct LoopTrack {
 
     uint64_t barSpan(uint64_t tick) const
     {
-        return playing == 12 ? custom.barSpan(tick - cycle) : 0;
+        return playing >= separateFile ? loop->barSpan(tick - cycle) : 0;
     }
 
     // Only the audio thread changes playback pointers. Swaps never free storage.
     void boundary(uint64_t tick)
     {
-        const bool changed = replace && playing == 12;
+        const bool changed = replace && playing == separateFile;
         if (replace) {
             std::swap(custom, pending);
             replace = false;
         }
         // Factory parts restart each bar. Keep an imported multi-bar clip
         // running until the first shared boundary at or after its end.
-        if (playing == 12 && requested == playing && !changed && tick &&
-            tick - cycle < custom.length)
+        if (playing >= separateFile && requested == playing && !changed && tick &&
+            tick - cycle < loop->length)
             return;
         playing = requested;
-        loop = playing == 12 ? &custom : &factory[playing];
+        loop = playing == separateFile ? &custom : &factory[playing];
         cycle = tick;
         index = 0;
     }
@@ -131,7 +145,7 @@ struct LoopTrack {
     {
         if (!loop || !loop->length)
             return;
-        if (playing != 12 && tick >= cycle + loop->length) {
+        if (playing < separateFile && tick >= cycle + loop->length) {
             cycle += loop->length;
             index = 0;
         }
@@ -148,7 +162,7 @@ inline uint64_t transportBar(uint64_t tick, uint64_t factoryBar,
 {
     bool external = false;
     for (auto part : {drums, bass}) {
-        if (part && part->playing == 12 && part->custom.length) {
+        if (part && part->playing >= LoopTrack::separateFile && part->loop->length) {
             external = true;
             if (auto span = part->barSpan(tick)) return span;
         }

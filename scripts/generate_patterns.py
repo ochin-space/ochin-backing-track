@@ -110,3 +110,14 @@ for style, name, meter, riff, kick, snare, hats in studies:
             drums.extend([(offset + size - 115, 40, 38, 64), (offset + size - 60, 40, 38, 85)])
     write("bass", style, name, bass, meter, 4)
     write("drums", style, name, drums, meter, 4)
+
+# These paired sources are single-track format 0 files at 480 PPQN.
+for style, *_ in kits:
+    for drum in sorted((ROOT / "drums" / style).glob("*.mid")):
+        bass = ROOT / "bass" / style / drum.name
+        tracks = [path.read_bytes() for path in (bass, drum)]
+        assert all(data[:14] == pack(">4sIHHH", b"MThd", 6, 0, 1, 480) for data in tracks)
+        target = ROOT / style / drum.name
+        target.parent.mkdir(exist_ok=True)
+        target.write_bytes(pack(">4sIHHH", b"MThd", 6, 1, 2, 480)
+                           + b"".join(data[14:] for data in tracks))

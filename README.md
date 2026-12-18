@@ -64,8 +64,9 @@ triggered voices can finish. When stopped, changes apply on the next start.
 
 ### Paired MIDI examples
 
-The ZIP includes two extra four-bar arrangements per style. Choose matching
-filenames in bass/ and drums/ and set both Pattern controls to MIDI File.
+The ZIP includes two extra four-bar arrangements per style. Choose the same
+combined file in both pickers, or use matching filenames in `bass/` and
+`drums/`. Set both Pattern controls to **MIDI File**.
 The numbers 03 and 04 are filenames, not extra Pattern menu values.
 The four bars follow E, A, E and B. Keep Bass Key at E for the original
 pitch classes. Try 100 BPM to start, then adjust the shared tempo by ear.
@@ -81,36 +82,31 @@ pitch classes. Try 100 BPM to start, then adjust the shared tempo by ear.
 
 ### Use your own MIDI files in PiPedal
 
-Both file pickers browse **OchinMidiLoops**. Upload one ZIP through either
-picker. PiPedal extracts the MIDI files into the shared library. Choose the
-individual files separately for each instrument. Selecting a ZIP does not
-automatically pair parts or split a full-song MIDI into tracks.
+Both pickers browse **OchinMidiLoops**. Upload [Ochin-MIDI.zip](Ochin-MIDI.zip)
+once. It includes 24 combined arrangements and their 48 individual parts.
 
-Try [Ochin-MIDI.zip](Ochin-MIDI.zip), which contains 24 factory files and 24 additional MIDI examples.
-Upload once, then select Ochin-MIDI/drums/rock/01.mid in Drum MIDI and
-Ochin-MIDI/bass/rock/01.mid in Bass MIDI. If your previous files are in
-OchinBassLoops or OchinDrumLoops, reimport them to browse them in both
-pickers. Existing files are left in place.
+#### Play a combined arrangement
 
-To create your own pack, put the parts in subdirectories such as bass/ and
-drums/ under a folder named MyLoops. On a computer with Python 3, run
+1. In **Drums Base**, open **Drum MIDI** and select `Ochin-MIDI/rock/01.mid`.
+2. In **Bass Base**, open **Bass MIDI** and select the same file.
+3. Set **Drum Pattern** and **Bass Pattern** to **MIDI File**, enable both
+   parts and set the tempo in PiPedal.
 
-```sh
-python3 scripts/pack_midi.py MyLoops MyLoops.zip
-```
+When a file contains notes on both channels 1 and 10, Bass plays channel 1
+and Drums plays channel 10. Other channels are ignored in these files.
+Track order is irrelevant. Each part follows the file's length and time
+signatures. If either channel is absent, the picker reads all channels
+as a single part.
 
-The script preserves subfolders, normalizes .mid and .midi extensions to
-.mid, and checks file headers and sizes. It adds a ZIP comment to small
-archives to reduce the chance of a short HTTP request being buffered by
-PiPedal. No MIDI data is changed. Standard ZIP tools also work. Use lowercase
-.zip and .mid extensions and a single root folder. Use a fresh folder name
-to avoid overwriting earlier uploads. If the browser reports an upload
-failure, check the service log before retrying. A parser error after upload
-means the clip reached the plugin and must meet the MIDI requirements below.
+#### Mix parts from different files
+
+For example, select `Ochin-MIDI/drums/jazz/02.mid` for drums and
+`Ochin-MIDI/bass/rock/01.mid` for bass. You can also use a combined file
+in one picker and a factory loop in the other part.
 
 1. Open **Drum MIDI** or **Bass MIDI** in the corresponding Base group.
    Use the file picker to upload or select a .mid or .midi file. Export
-   separate parts from your DAW. See [MIDI requirements](#writing-a-bass-pattern).
+   individual or combined parts from your DAW. See [MIDI requirements](#writing-a-bass-pattern).
 2. Set **Drum Pattern** or **Bass Pattern** to **MIDI File**. The selected
    file replaces the factory sequence for that part. Style is ignored in
    this mode. With no file selected, that part is silent.
@@ -128,6 +124,24 @@ these features can still play factory loops. Loading runs outside the
 audio callback. The next bar after successful preparation activates the
 replacement. An invalid replacement leaves the previous file selected.
 Check the service log for file errors.
+
+#### Create a MIDI pack
+
+To create your own pack, put the parts in subdirectories such as bass/ and
+drums/ under a folder named MyLoops. On a computer with Python 3, run
+
+```sh
+python3 scripts/pack_midi.py MyLoops MyLoops.zip
+```
+
+The script preserves subfolders, normalizes .mid and .midi extensions to
+.mid, and checks file headers and sizes. It adds a ZIP comment to small
+archives to reduce the chance of a short HTTP request being buffered by
+PiPedal. No MIDI data is changed. Standard ZIP tools also work. Use lowercase
+.zip and .mid extensions and a single root folder. Use a fresh folder name
+to avoid overwriting earlier uploads. If the browser reports an upload
+failure, check the service log before retrying. A parser error after upload
+means the clip reached the plugin and must meet the MIDI requirements below.
 
 ## Build from source
 
@@ -257,7 +271,7 @@ directories and rescan. Save any presets that depend on the plugin first.
 
 ## Controls
 
-Ports 0–3 carry audio. Ports 4–22 and 25 are control inputs. The retired test
+Ports 0–3 carry audio. Ports 4–22 and 25–26 are control inputs. The retired test
 oscillator slots 5, 6 and 18 are hidden and ignored. Drum Pattern and the
 retired Test Volume have exchanged indices 18 and 7 to keep the groups
 contiguous. PiPedal stores control values by symbol. Recheck automation in
@@ -293,6 +307,7 @@ signal amplitude by roughly 6 dB. Toggles switch on at 0.5.
 | 23 | controlInput | Control Input | Atom Sequence | — |
 | 24 | controlOutput | Control Output | Atom Sequence | — |
 | 25 | factory_meter | Factory Meter | 11 time signatures | 4/4 |
+
 
 Snare Volume also controls the rimclick. Hi-Hat Volume affects both open and
 closed hats. Setting an instrument's volume to zero keeps its
@@ -368,7 +383,7 @@ The table gives zero-based step indices within each repeating bar.
 Straight styles use eight steps of 240 ticks. Blues and Jazz use twelve
 steps of 160 ticks. These are the Original loops under patterns/drums.
 The Variations change kick placement and dynamics. The factory generator
-in scripts/generate_patterns.py rewrites 47 loops, preserving the original
+in scripts/generate_patterns.py rewrites 47 individual loops and 24 combined files, preserving the original
 Rock bass file. Run it only when intentionally rebuilding the factory set.
 
 Supported General MIDI notes are 35/36 for kick, 37 for rimclick, 38/40
@@ -399,7 +414,7 @@ Open and closed hats do not choke each other. The player advances by
    running status, tempo and meter meta events. It skips SysEx payloads.
 2. Note On with velocity zero ends a note. The importer pairs notes by track,
    channel and pitch, closes held notes at track end where possible and
-   sorts by start tick. All tracks and channels contribute notes.
+   sorts by start tick. Each picker filters paired files by channel.
 3. MidiLoop normalizes times to 480 PPQN. LoopTrack maintains separate
    factory, pending and current custom data. The audio thread swaps prepared
    vectors at a bar boundary. See [midi_files.hpp](src/midi_files.hpp) for
@@ -434,8 +449,7 @@ is [patterns/bass/rock/01.mid](patterns/bass/rock/01.mid).
   minimizes rounding. Other PPQN values are converted automatically.
   SMPTE timing, format 2 and empty clips are unsupported. The loader accepts at most 16 MiB, 65,536 parsed notes
   and 64 simultaneous supported attacks per normalized tick.
-- Export only the bass part. Every note from every track and channel is
-  treated as a bass note. For the original register on all banks,
+- For a bass-only file, every channel is treated as bass. For the original register on all banks,
   use notes 26–45. Other notes are folded into range by octaves. Use
   velocities 1–127 and give each note a positive duration.
 - Set the end of the last track to the intended
@@ -480,13 +494,13 @@ mapping tables rather than parsing SFZ definitions at runtime.
 ## Verification and troubleshooting
 
 Run `python3 tests/test_midi_zip.py` to check the shared upload directory
-and verify all 48 archived files against the factory MIDI sources.
+and verify all 72 archived files against the factory MIDI sources.
 
 The default build creates five CTest checks.
 
 | Test | What it checks |
 |---|---|
-| meter | 3/8 to 3/4 changes, loop restart and incomplete final bars |
+| meter | Both parts of all 24 combined files against their individual loops, 3/8 to 3/4 changes, loop restart and incomplete final bars |
 | midi | Bar switching, instrument and key changes, Patch file loading, failed replacement and state round trip |
 | samples | Decoding embedded kick, snare and closed hi-hat |
 | metadata | Byte equality of the source and packaged plugin.ttl |

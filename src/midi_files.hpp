@@ -14,6 +14,7 @@
 // A later request supersedes a pending one without modifying worker storage.
 struct MidiFiles {
     using Path = std::array<char, 1024>;
+    static constexpr uint8_t partCount = 2;
     struct Part {
         Sequencer::LoopTrack track;
         Sequencer::MidiLoop scratch;
@@ -47,7 +48,7 @@ struct MidiFiles {
                 if (version.load() == v) return result;
             }
         }
-    } parts[2];
+    } parts[partCount];
 
     const LV2_Atom_Sequence* input = nullptr;
     LV2_Atom_Sequence* output = nullptr;
@@ -111,7 +112,7 @@ struct MidiFiles {
         if (input && input->atom.type == forge.Sequence) {
             LV2_ATOM_SEQUENCE_FOREACH(input, ev) handle(ev->body);
         }
-        for (uint8_t i = 0; i < 2; ++i) {
+        for (uint8_t i = 0; i < partCount; ++i) {
             auto& part = parts[i];
             if (!part.queued || part.busy) continue;
             part.loading = part.wanted;
@@ -179,7 +180,7 @@ struct MidiFiles {
         if (!get) return LV2_STATE_SUCCESS;
         auto paths = feature<LV2_State_Map_Path>(features, LV2_STATE__mapPath);
         auto release = feature<LV2_State_Free_Path>(features, LV2_STATE__freePath);
-        for (uint8_t i = 0; i < 2; ++i) {
+        for (uint8_t i = 0; i < partCount; ++i) {
             auto& part = parts[i];
             char* mapped = nullptr;
             if (store) {
